@@ -142,3 +142,8 @@ td.none { color: var(--faint); font-size: 12px; text-align: center; }
 .watch-head .filters { gap: 18px; }
 .filters a.on .muted { color: var(--muted); }
 table.watch tr.lite .sym { font-weight: 500; }
+
+/* untracked rows: blurred placeholder figures + call to action */
+td.blur, span.blur { filter: blur(4.5px); user-select: none; pointer-events: none; color: var(--text); opacity: .7; font-weight: 600; }
+td.cta { position: relative; }
+td.cta .addkey { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); white-space: nowrap; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 13px; font-weight: 600; }

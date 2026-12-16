@@ -78,8 +78,7 @@ function renderWatch() {
     for (const a of rows) {
       const pick = a.lite ? null : ['day', '1h', 'week', 'month'].map(h => hz(a, h)).find(x => x && x.pUp != null);
       const last = a.ladderSpot && a.ladderRef ? a.ladderSpot : a.spot;
-      const reason = a.lite ? '<a href="#" class="addkey">Paste your Kalshi API key to track live</a>'
-        : a.noRise ? "Kalshi's gas markets track a different price than this contract"
+      const reason = a.noRise ? "Kalshi's gas markets track a different price than this contract"
         : a.pending ? `Finding Kalshi markets… (${a.pending} series left)`
         : 'No Kalshi price markets for this asset';
       body += `<tr class="asset${a.sym === selected ? ' selected' : ''}${a.lite ? ' lite' : ''}" data-sym="${a.sym}" data-lite="${a.lite ? 1 : ''}">
@@ -87,7 +86,7 @@ function renderWatch() {
         <td class="num">${price(last)}${a.open === false ? ' <span class="muted" title="Perpetual market closed">(closed)</span>' : ''}</td>
         <td class="num">${pct(a.chg && a.chg.m15)}</td>
         <td class="num">${pct(a.chg && a.chg.h1)}</td>
-        ${pick ? `<td class="num rise">${prob(pick.pUp)}</td>
+        ${a.lite ? teaser(a) : pick ? `<td class="num rise">${prob(pick.pUp)}</td>
         <td class="num muted">${until(pick.close)}</td>
         <td class="num">${pick.median ? price(pick.median) : '<span class="muted">–</span>'}</td>`
         : `<td colspan="3" class="none">${reason}</td>`}
@@ -96,6 +95,15 @@ function renderWatch() {
     }
   }
   $('#watch').innerHTML = head + `<tbody>${body}</tbody>`;
+}
+// Untracked rows: blurred placeholder figures (not real data) behind a call to action.
+function teaser(a) {
+  let h = 0; for (const c of a.sym) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const p = 0.35 + (h % 330) / 1000, hrs = 1 + (h >> 4) % 20, mins = (h >> 9) % 60;
+  const exp = a.spot ? price(a.spot * (1 + ((h >> 3) % 200 - 100) / 10000)) : '1,234.5';
+  return `<td class="num blur" aria-hidden="true">${prob(p)}</td>
+        <td class="num cta"><span class="blur" aria-hidden="true">${hrs}h ${mins}m</span><a href="#" class="addkey">Get Kalshi to track live</a></td>
+        <td class="num blur" aria-hidden="true">${exp}</td>`;
 }
 $('#watch').addEventListener('click', async e => {
   if (e.target.closest('.addkey')) { e.preventDefault(); return openKey(); }
