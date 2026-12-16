@@ -1,7 +1,7 @@
 # Kalshi Pulse
 
 Live probability feed for tradeable assets, built on Kalshi's public REST API (no API key needed).
-For each asset in your book it finds every related Kalshi market, streams the probabilities, ranks the biggest movers, measures how each one correlates with the asset's price, and rolls it all into a 0–100 **Pulse** index.
+For each asset in your book it finds every related Kalshi market, streams the probabilities, ranks the biggest movers, measures how each one correlates with the asset's price, and rolls it all into a 0–100 **Sentiment** score (50 = even odds of the price going up or down).
 
 ```
 node server.js            # Node 18+, no npm install
@@ -37,13 +37,13 @@ Discovery re-scans short-dated series every 60 s, others every 5 min. Prices ref
 - **Implied price ladder:** for each expiry (15m, 1h, day, week, month, year), the ladder of "above $X" or range markets becomes a survival curve, forced to be non-increasing. That gives:
   - the **implied median** price;
   - **P↑**, the probability the asset settles above the current perp price.
-- **Pulse (0–100)**:
-  - If a price ladder exists, Pulse is P↑ on the nearest usable horizon (day first). 50 means neutral, and above 50 means the market prices more upside than downside from here.
+- **Sentiment (0–100)**:
+  - If a price ladder exists, Sentiment is P↑ on the nearest usable horizon (day first). 50 means neutral, and above 50 means the market prices more upside than downside from here.
   - Otherwise it's an **event tilt**: the liquidity- and relevance-weighted 1 h change of linked markets whose direction against the asset is known (from ρ once learned, else from strike direction), squashed to 0–100.
 - **Wire** is any market with volume moving ≥ `ALERT_PTS` (4) points within a minute. These are your headline replacements.
 - **Top movers** score = recent move × link weight × liquidity × (1 + |ρ|).
 
-P↑ is withheld when the perp and the ladder clearly track different references (more than 4% apart within a week, 15% beyond, e.g. a front-month gas future vs. Kalshi's settlement price), when the ladder has traded fewer than 100 contracts in 24 h, or when range buckets cover less than 85% of the probability. S&P 500 and Nasdaq-100 ladders are compared against the SPY/QQQ perps, scaled by index ÷ ETF at the most recent Kalshi settlement. The 15-minute markets ask "up vs. the window's open", so they're shown but never drive Pulse.
+P↑ is withheld when the perp and the ladder clearly track different references (more than 4% apart within a week, 15% beyond, e.g. a front-month gas future vs. Kalshi's settlement price), when the ladder has traded fewer than 100 contracts in 24 h, or when range buckets cover less than 85% of the probability. S&P 500 and Nasdaq-100 ladders are compared against the SPY/QQQ perps, scaled by index ÷ ETF at the most recent Kalshi settlement. The 15-minute markets ask "up vs. the window's open", so they're shown but never drive Sentiment.
 
 ## Faster updates with your own API key
 

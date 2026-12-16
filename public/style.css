@@ -123,3 +123,11 @@ label.file input { border: 0; padding: 0; }
 #keyMsg.err { color: var(--down); }
 #keyMsg.ok { color: var(--up); }
 .foot a { color: var(--muted); text-decoration: underline; }
+
+.safe { display: flex; gap: 12px; align-items: flex-start; background: #fff4e5; border: 1px solid #f3b45e; border-radius: 4px; padding: 12px 14px; }
+.safe svg { flex: none; margin-top: 1px; }
+.safe p { margin: 0; font-size: 14px; line-height: 1.5; color: #5a3a06; }
+table.watch thead tr.groups th { border-bottom: 0; padding-bottom: 0; color: var(--text); font-weight: 600; }
+table.watch thead tr.groups th.span { text-align: center; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+table.watch thead th small { display: block; font-weight: 400; color: var(--faint); font-size: 11px; }
+.stats .src { align-self: flex-end; max-width: 360px; font-size: 12px; }

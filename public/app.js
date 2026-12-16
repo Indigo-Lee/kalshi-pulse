@@ -52,11 +52,19 @@ const hz = (a, h) => (a.horizons || []).find(x => x.h === h);
 
 // ─── watchlist ────────────────────────────────────────────────
 function renderWatch() {
-  const head = `<thead><tr>
-    <th>Asset</th><th>Last</th><th>15m</th><th>1h</th>
-    <th title="Probability of settling above the current price, nearest usable horizon">Pulse</th>
-    <th title="P(above current price) by the next hourly settlement">P↑ 1h</th><th>P↑ day</th><th>P↑ week</th><th>P↑ month</th>
-    <th title="Kalshi-implied median for the next daily settlement">Implied (day)</th><th>Markets</th><th>Last 3 hours</th></tr></thead>`;
+  const head = `<thead>
+    <tr class="groups"><th></th><th></th><th colspan="2" class="span">Price change</th><th></th>
+      <th colspan="4" class="span">Chance the price is higher in…</th><th></th><th></th><th></th></tr>
+    <tr>
+    <th>Asset</th><th>Price</th>
+    <th title="Price change over the last 15 minutes">15 min</th><th title="Price change over the last hour">1 hour</th>
+    <th title="50 means even odds. Above 50, Kalshi traders lean toward the price going up; below 50, down.">Sentiment<small>50 = even odds</small></th>
+    <th title="Chance the price is higher at Kalshi's next hourly settlement">1 hour</th>
+    <th title="Chance the price is higher at Kalshi's next daily settlement">1 day</th>
+    <th title="Chance the price is higher at Kalshi's next weekly settlement">1 week</th>
+    <th title="Chance the price is higher at Kalshi's month-end settlement">1 month</th>
+    <th title="The middle of Kalshi's price markets for the next daily settlement">Expected price<small>next close</small></th>
+    <th title="Open Kalshi markets linked to this asset">Kalshi markets</th><th>Last 3 hours</th></tr></thead>`;
   const groups = new Map(GROUPS.map(([k]) => [k, []]));
   for (const a of state.book) (groups.get(a.cls) || groups.get('Equities')).push(a);
   let body = '';
@@ -107,14 +115,14 @@ function renderDetail() {
   const last = d.ladderSpot && d.ladderRef ? d.ladderSpot : d.spot;
   const outlook = d.horizons.length ? `
     <table class="outlook">
-      <thead><tr><th>Settles</th><th>Implied price</th><th>P(above current)</th><th>Strikes</th><th>Closes in</th></tr></thead>
+      <thead><tr><th>Settles</th><th>Expected price</th><th>Chance higher than now</th><th>Price markets</th><th>Closes in</th></tr></thead>
       <tbody>${d.horizons.map(h => `<tr>
         <td><a href="${kalshiUrl(h.series)}" target="_blank" rel="noopener">${{ '15m': 'Next 15 minutes (vs. window open)', '1h': 'Next hour', day: 'Day', week: 'Week', month: 'Month', year: 'Year' }[h.h]}</a></td>
         <td class="num">${h.median ? price(h.median) : '–'}</td>
         <td class="num">${h.pUp != null ? prob(h.pUp) : '–'}</td>
         <td class="num">${h.n}</td>
         <td class="num">${until(h.close)}</td></tr>`).join('')}</tbody>
-    </table>` : '<p class="note">Kalshi has no price ladder for this asset. Pulse is built from the linked event markets below.</p>';
+    </table>` : '<p class="note">Kalshi has no price markets for this asset, so sentiment comes from the related events below.</p>';
 
   let rows = d.movers.filter(r => !filter || r.tier === filter);
   const key = { score: r => -r.score, rho: r => -Math.abs(r.rho ?? 0), vol: r => -r.vol24, close: r => r.close }[sortBy];
@@ -129,9 +137,9 @@ function renderDetail() {
       <div><div class="price">${price(last)}</div><div class="sub" style="text-align:right">1m ${pct(d.chg && d.chg.m1)} · 15m ${pct(d.chg && d.chg.m15)} · 1h ${pct(d.chg && d.chg.h1)}</div></div>
     </div>
     <div class="stats">
-      <div><b>${d.pulse ? d.pulse.v.toFixed(1) : '–'}</b>Pulse</div>
-      <div><b>${d.pulse ? esc(d.pulse.src) : '–'}</b>Source</div>
-      <div><b>${d.tilt != null ? (d.tilt * 100 >= 0 ? '+' : '') + (d.tilt * 100).toFixed(2) : '–'}</b>Event tilt, 1h (pts)</div>
+      <div><b>${d.pulse ? d.pulse.v.toFixed(1) : '–'}</b>Sentiment (50 = even odds)</div>
+      <div><b>${d.tilt != null ? (d.tilt * 100 >= 0 ? '+' : '') + (d.tilt * 100).toFixed(2) + ' pts' : '–'}</b>Related events, last hour</div>
+      <div class="src">${d.pulse ? esc(d.pulse.src) : ''}</div>
     </div>
     <div class="subhead"><h3>Outlook</h3></div>
     ${outlook}
@@ -146,7 +154,7 @@ function renderDetail() {
       </div>
     </div>
     <div class="table-scroll"><table class="markets">
-      <thead><tr><th>Market</th><th style="text-align:left">Link</th><th>Yes</th><th>Bid / ask</th><th>1m</th><th>5m</th><th>1h</th><th>24h</th>
+      <thead><tr><th>Market</th><th style="text-align:left">Link</th><th>Yes</th><th>Bid / ask</th><th>1 min</th><th>5 min</th><th>1 hour</th><th>24 hours</th>
       <th title="Correlation of minute-by-minute probability changes with ${esc(d.priceSym)} returns over the last 3 hours">Corr.</th><th>Vol 24h</th><th>Closes in</th></tr></thead>
       <tbody>${rows.slice(0, 150).map(r => `<tr>
         <td><a href="${kalshiUrl(r.series)}" target="_blank" rel="noopener">${esc(label(r))}</a></td>

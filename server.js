@@ -503,7 +503,10 @@ function computePulses() {
     }
     const tilt = den ? num_ / den : 0;
     const pick = ['day', '1h', 'week', 'month'].map(h => byH[h]).find(x => x && x.pUp != null);
-    a.pulse = pick ? { v: Math.round(pick.pUp * 1000) / 10, src: `P(above spot) · ${pick.h}`, h: pick.h } : { v: Math.round((50 + 50 * Math.tanh(tilt * 12)) * 10) / 10, src: 'event tilt (1h)' };
+    const HNAME = { '1h': 'next-hour', day: 'next-close', week: 'weekly', month: 'monthly' };
+    a.pulse = pick
+      ? { v: Math.round(pick.pUp * 1000) / 10, src: `Chance of finishing higher, from Kalshi's ${HNAME[pick.h]} price markets`, h: pick.h }
+      : { v: Math.round((50 + 50 * Math.tanh(tilt * 12)) * 10) / 10, src: 'From how related Kalshi events moved in the last hour (no price markets for this asset)' };
     a.tilt = tilt;
     pushTick(a, t, a.pulse.v);
   }
@@ -551,7 +554,15 @@ function assetSnapshot(sym, limit = 30) {
     count: rows.length, series: a.links.size, movers: rows.slice(0, limit), correlated: corr,
   };
 }
-function pct(p, ms) { const d = delta(p, ms); const cur = p.spot; return d == null || !cur ? null : d / (cur - d); }
+// % change vs. the price ms ago; uses the backfilled minute history so 1h works right after a restart.
+function pct(p, ms) {
+  const cur = p.spot; if (!cur) return null;
+  let past = null;
+  const target = minute(now() - ms);
+  for (let m = target; m >= target - 5 && past == null; m--) if (p.mins.has(m)) past = p.mins.get(m);
+  if (past == null) { const d = delta(p, ms); if (d != null) past = cur - d; }
+  return past > 0 ? cur / past - 1 : null;
+}
 function snapshot() {
   return {
     t: now(), tickMs, pollMs: effPoll, polled: lastBatch, auth: creds ? creds.tier : null, keyError, markets: markets.size, reqs: reqCount, errs: errCount, booted,

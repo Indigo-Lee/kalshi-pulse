@@ -22,10 +22,7 @@
 
 <main class="wrap">
   <section>
-    <div class="section-head">
-      <h2>Watchlist</h2>
-      <p class="note">Pulse is the market-implied probability the asset settles above its current price, from Kalshi's price ladders. 50 is neutral.</p>
-    </div>
+    <h2>Watchlist</h2>
     <div class="table-scroll">
       <table class="watch" id="watch"></table>
     </div>
@@ -68,14 +65,17 @@
   <form id="keyForm" method="dialog">
     <h3>Insert your Kalshi API key for faster updates</h3>
     <p class="note">Without a key, Kalshi Pulse uses Kalshi's public API and refreshes about every 2 seconds. With your own key it runs at your account's rate limit, down to 1 second on a Basic account and faster on higher tiers.</p>
-    <p class="signup">No Kalshi account yet? <a href="https://kalshi.com/p/gift50" target="_blank" rel="noopener">Sign up at kalshi.com/p/gift50</a> with code <b>gift50</b>, then create an API key in your Kalshi account settings.</p>
+    <p class="signup">No Kalshi account yet? <a href="https://kalshi.com/p/gift50" target="_blank" rel="noopener">Sign up here</a> with code <b>gift50</b> to get a free $50, then create an API key in your Kalshi account settings.</p>
     <div id="keyState" class="note"></div>
     <label>API key ID<input id="keyId" placeholder="a1b2c3d4-e5f6-…" spellcheck="false" autocomplete="off"></label>
     <label>Private key
-      <textarea id="keyPem" rows="6" placeholder="-----BEGIN RSA PRIVATE KEY-----&#10;…&#10;-----END RSA PRIVATE KEY-----" spellcheck="false"></textarea>
+      <textarea id="keyPem" rows="6" spellcheck="false"></textarea>
     </label>
     <label class="file">Or load the .key / .pem file <input type="file" id="keyFile" accept=".key,.pem,.txt"></label>
-    <p class="note small">Your key stays on the computer running this server (in credentials.json, which is never committed or sent to the browser). Kalshi Pulse only reads market data and never places orders.</p>
+    <div class="safe">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 2.5 1.5 21h21L12 2.5z" fill="#e8890c"/><rect x="11" y="9" width="2" height="6.5" rx="1" fill="#fff"/><circle cx="12" cy="18" r="1.2" fill="#fff"/></svg>
+      <p><b>Your key stays on your computer.</b> It's saved only on the machine running this server (in credentials.json), is never uploaded, committed to GitHub or sent back to the browser, and Kalshi Pulse only reads market data. It never places orders.</p>
+    </div>
     <p id="keyMsg" class="note"></p>
     <div class="actions">
       <button type="button" class="link" id="keyRemove" hidden>Remove key</button>
