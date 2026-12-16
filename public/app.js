@@ -80,7 +80,8 @@ function renderWatch() {
       const last = a.ladderSpot && a.ladderRef ? a.ladderSpot : a.spot;
       const reason = a.noRise ? "Kalshi's gas markets track a different price than this contract"
         : a.pending ? `Finding Kalshi markets… (${a.pending} series left)`
-        : 'No Kalshi price markets for this asset';
+        : (a.horizons || []).some(h => h.h !== '15m') ? "Kalshi's price markets for this are too thinly traded right now"
+        : 'No open Kalshi price markets right now';
       body += `<tr class="asset${a.sym === selected ? ' selected' : ''}${a.lite ? ' lite' : ''}" data-sym="${a.sym}" data-lite="${a.lite ? 1 : ''}">
         <td><span class="sym">${a.sym}</span><span class="name">${esc(a.name)}</span></td>
         <td class="num">${price(last)}${a.open === false ? ' <span class="muted" title="Perpetual market closed">(closed)</span>' : ''}</td>
