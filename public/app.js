@@ -101,9 +101,9 @@ function teaser(a) {
   let h = 0; for (const c of a.sym) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   const p = 0.35 + (h % 330) / 1000, hrs = 1 + (h >> 4) % 20, mins = (h >> 9) % 60;
   const exp = a.spot ? price(a.spot * (1 + ((h >> 3) % 200 - 100) / 10000)) : '1,234.5';
-  return `<td class="num blur" aria-hidden="true">${prob(p)}</td>
+  return `<td class="num"><span class="blur" aria-hidden="true">${prob(p)}</span></td>
         <td class="num cta"><span class="blur" aria-hidden="true">${hrs}h ${mins}m</span><a href="#" class="addkey">Get Kalshi to track live</a></td>
-        <td class="num blur" aria-hidden="true">${exp}</td>`;
+        <td class="num"><span class="blur" aria-hidden="true">${exp}</span></td>`;
 }
 $('#watch').addEventListener('click', async e => {
   if (e.target.closest('.addkey')) { e.preventDefault(); return openKey(); }
