@@ -131,3 +131,7 @@ table.watch thead tr.groups th { border-bottom: 0; padding-bottom: 0; color: var
 table.watch thead tr.groups th.span { text-align: center; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
 table.watch thead th small { display: block; font-weight: 400; color: var(--faint); font-size: 11px; }
 .stats .src { align-self: flex-end; max-width: 360px; font-size: 12px; }
+
+/* official-looking column headers */
+table th { text-transform: uppercase; letter-spacing: .06em; font-size: 11px; font-weight: 600; color: #57606a; }
+table.watch thead tr.groups th.span { letter-spacing: .08em; color: var(--text); }
