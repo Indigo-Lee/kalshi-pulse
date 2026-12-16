@@ -137,3 +137,8 @@ table th { text-transform: uppercase; letter-spacing: .06em; font-size: 11px; fo
 table.watch thead tr.groups th.span { letter-spacing: .08em; color: var(--text); }
 td.rise { font-weight: 600; }
 td.none { color: var(--faint); font-size: 12px; text-align: center; }
+
+.watch-head { display: flex; align-items: baseline; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+.watch-head .filters { gap: 18px; }
+.filters a.on .muted { color: var(--muted); }
+table.watch tr.lite .sym { font-weight: 500; }

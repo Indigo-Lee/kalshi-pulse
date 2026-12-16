@@ -16,7 +16,7 @@ open http://localhost:8790
 | Event markets: gold/silver/copper/BTC/XRP price ladders, Fed, CPI, tariffs, earnings, export controls… | `GET /markets?series_ticker=…`, `GET /markets?tickers=…` | probabilities, deltas, implied prices |
 | 1-minute candles (perps and events) | `GET /margin/markets/{t}/candlesticks`, `GET /markets/candlesticks` | backfills 3h of history so correlations work at startup |
 
-Default watchlist: gold, silver, copper, platinum, WTI, natural gas, BTC, ETH, XRP, SOL, S&P 500, Nasdaq-100, Russell 2000 and NVDA. Add anything from the box at the top:
+Default watchlist (26 assets): gold, silver, copper, platinum, palladium, WTI, Brent, natural gas, BTC, ETH, XRP, SOL, DOGE, BNB, HYPE, LINK, LTC, S&P 500, Nasdaq-100, Russell 2000, EUR/USD, GBP/USD, USD/JPY, USD/CAD, AUD/USD and NVDA. Every other Kalshi perp (all ~150) is listed below them with its live price, change and 3-hour chart; click one to load its related Kalshi events. On-demand assets are dropped after 15 minutes without a viewer. Add anything else from the box at the top:
 - **Any Kalshi perp symbol** (AAPL, NVDA, ETH, WTI, USDJPY…) uses its own perp price.
 - **Any other ticker** (say F for Ford): give it a name, and it's tracked through events that mention it, priced via a proxy perp (US500 by default).
 
@@ -28,7 +28,7 @@ Each asset is linked to Kalshi *series* in three tiers (see `universe.js`):
 - **sector** (0.6): events that move its sector (chip export controls for semis, OPEC for energy, FDA for pharma…).
 - **macro** (0.4): Fed, CPI, payrolls, GDP, recession, tariffs, yields.
 
-Discovery re-scans short-dated series every 60 s, others every 5 min. Prices refresh every `POLL_MS` (2 s) using batched ticker requests (200 markets per call). Markets that moved in the last 10 minutes, plus short-dated direct ones, refresh every tick; quiet ones every 4th tick. If the book outgrows the request budget, the interval stretches automatically so discovery still gets about 30% of the requests.
+Discovery re-scans short-dated series every 60 s, others every 5 min. Prices refresh every `POLL_MS` (2 s) using batched ticker requests (200 markets per call). Markets that moved in the last 5 minutes, plus near-the-money direct ones closing within 36 h, refresh every tick; quiet ones are split into 8 rotating slices, so each is refreshed at least every 8 ticks and the load stays even. If the book outgrows the request budget, the interval stretches automatically so discovery still gets about 30% of the requests.
 
 ## The numbers
 
@@ -68,7 +68,7 @@ The key is stored only on the machine running the server, in `credentials.json` 
 | `PORT` | 8790 | |
 | `HOST` | 127.0.0.1 | set `0.0.0.0` on a server (put auth/a firewall in front) |
 | `POLL_MS` | 2000 | price refresh interval without a key |
-| `RPS` | 8 | max Kalshi requests/second without a key |
+| `RPS` | 5 | max Kalshi requests/second without a key (Kalshi's anonymous limit is about 5/s) |
 | `ALLOW_REMOTE_KEY` | off | set to `1` to allow adding an API key from a non-localhost browser |
 | `ALERT_PTS` | 4 | 1-minute move that hits the Wire |
 | `KALSHI_API` | `https://api.elections.kalshi.com/trade-api/v2` | |

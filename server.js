@@ -11,7 +11,7 @@ const API = process.env.KALSHI_API || 'https://api.elections.kalshi.com/trade-ap
 const PORT = +process.env.PORT || 8790;
 const HOST = process.env.HOST || '127.0.0.1';
 const PUBLIC_POLL_MS = +process.env.POLL_MS || 2000; // price refresh without a key
-const PUBLIC_RPS = +process.env.RPS || 8;              // stay well under Kalshi's anonymous limit
+const PUBLIC_RPS = +process.env.RPS || 5;              // Kalshi's anonymous limit is about 5 req/s; bursts above it get 429s
 let POLL_MS = PUBLIC_POLL_MS, RPS = PUBLIC_RPS;
 const CRED_FILE = path.join(__dirname, 'credentials.json');
 const ALLOW_REMOTE_KEY = process.env.ALLOW_REMOTE_KEY === '1';
@@ -26,7 +26,11 @@ const TIERS = {
 };
 const ALERT_PTS = +process.env.ALERT_PTS || 4;      // 1-min move (prob points) that becomes a feed alert
 const BOOK_FILE = path.join(__dirname, 'book.json');
-const DEFAULT_BOOK = ['GOLD', 'SILVER', 'COPPER', 'PLATINUM', 'WTI', 'HHGAS', 'BTC', 'ETH', 'XRP', 'SOL', 'US500', 'USTECH100', 'US2000', 'NVDA'];
+// Fully tracked by default: everything Kalshi lists recurring price markets for, plus NVDA.
+// Every other perp still shows in the watchlist (price, change, chart) and is tracked on demand when opened.
+const DEFAULT_BOOK = ['GOLD', 'SILVER', 'COPPER', 'PLATINUM', 'PALLADIUM', 'WTI', 'BRENT', 'HHGAS',
+  'BTC', 'ETH', 'XRP', 'SOL', 'DOGE', 'BNB', 'HYPE', 'LINK', 'LTC',
+  'US500', 'USTECH100', 'US2000', 'EURUSD', 'GBPUSD', 'USDJPY', 'USDCAD', 'AUDUSD', 'NVDA'];
 
 const now = () => Date.now();
 const minute = t => Math.floor(t / 60000);
@@ -35,8 +39,9 @@ const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 
 // ─── Rate-limited Kalshi client (two priorities: prices first) ────────────
 const queues = [[], []];
-let tokens = RPS, pausedUntil = 0, reqCount = 0, errCount = 0;
-setInterval(() => { tokens = Math.min(RPS, tokens + RPS / 10); drain(); }, 100);
+let tokens = RPS, pausedUntil = 0, reqCount = 0, errCount = 0, limited = 0;
+// Without a key, keep the bucket shallow so requests go out evenly instead of in bursts.
+setInterval(() => { tokens = Math.min(creds ? RPS : 2, tokens + RPS / 10); drain(); }, 100);
 let served = 0;
 function drain() {
   while (tokens >= 1 && now() >= pausedUntil) {
@@ -58,6 +63,7 @@ function kalshi(p, prio = 1, tries = 3) {
           return resolve(kalshi(p, prio, tries));
         }
         if (r.status === 429) {          // back off and retry without burning a try
+          limited++;
           pausedUntil = now() + 1200; tokens = 0;
           return resolve(kalshi(p, prio, tries));
         }
@@ -311,7 +317,7 @@ function wantedSeries() {
   return all;
 }
 let discovering = false;
-async function discoveryLoop(limit = 150) {
+async function discoveryLoop(limit = 250) {
   if (discovering) return; discovering = true;
   try {
     const want = wantedSeries();
@@ -341,10 +347,10 @@ function relink() {
 }
 
 // ─── History bootstrap (1-min candles) so ρ works right away ──────────────
-async function backfill() {
+async function backfill(allPerps = false) {
   const end = Math.floor(now() / 1000), start = end - 3 * 3600;
-  for (const a of book.values()) {
-    const p = perps.get(a.def.priceSym);
+  const bookPerps = [...book.values()].map(a => perps.get(a.def.priceSym)).filter(Boolean);
+  for (const p of allPerps ? [...perps.values()] : bookPerps) {
     if (!p || p.backfilled) continue;
     p.backfilled = true;
     try {
@@ -377,14 +383,20 @@ async function backfill() {
 // quiet ones every 4th tick. Keeps the feed fast with a large book.
 let tickNo = 0;
 function isHot(mk) {
-  if (now() - (mk.changedAt || 0) < 10 * 60e3) return true;
-  for (const l of mk.assets.values()) if (l.rel === 1 && mk.close - now() < 3 * 864e5) return true;
+  if (now() - (mk.changedAt || 0) < 5 * 60e3) return true;
+  // near-the-money strikes of the asset's own short-dated price markets
+  if (mk.prob > 0.03 && mk.prob < 0.97 && mk.close - now() < 36 * 3600e3)
+    for (const l of mk.assets.values()) if (l.rel === 1) return true;
   return false;
 }
 async function poll() {
   const t0 = now();
-  const full = tickNo++ % 4 === 0;
-  const tickers = full ? [...markets.keys()] : [...markets.values()].filter(isHot).map(m => m.ticker);
+  // Active markets every tick; quiet ones in 8 rotating slices, so the load is even
+  // and every market is still refreshed at least every 8 ticks.
+  const slice = tickNo++ % 8;
+  const tickers = [];
+  let i = 0;
+  for (const mk of markets.values()) { if (isHot(mk) || i % 8 === slice) tickers.push(mk.ticker); i++; }
   lastBatch = tickers.length;
   const jobs = [loadPerps(0)];
   for (let i = 0; i < tickers.length; i += 200) {
@@ -395,7 +407,8 @@ async function poll() {
       for (const t of chunk) if (!got.has(t)) dropMarket(t);
     }).catch(e => log('poll', e.message)));
   }
-  await Promise.all(jobs);
+  // Don't let one slow request hold up the whole feed: late results still land on the next tick.
+  await Promise.race([Promise.all(jobs), new Promise(r => setTimeout(r, Math.max(6000, POLL_MS * 3)))]);
   for (const [t, mk] of markets) if (mk.close && mk.close < now()) dropMarket(t);
   computePulses();
   tickMs = now() - t0; lastTick = now();
@@ -537,7 +550,6 @@ function rowFor(mk, sym) {
     ticker: mk.ticker, series: mk.series, event: mk.event, title: mk.title, yes: mk.yes, tier: l.tier, rel: l.rel,
     p: mk.prob, bid: mk.bid, ask: mk.ask, d1, d5, d15, d60, d24, vol24: mk.vol24, oi: mk.oi, close: mk.close,
     rho: c.rho ?? null, lead: c.lead ?? null, n: c.n || 0, score,
-    spark: mk.ticks.slice(-60).map(x => Math.round(x[1] * 1000) / 1000),
   };
 }
 function assetSnapshot(sym, limit = 30) {
@@ -553,9 +565,17 @@ function assetSnapshot(sym, limit = 30) {
     chg: p ? { m1: pct(p, 60e3), m15: pct(p, 15 * 60e3), h1: pct(p, 3600e3) } : null,
     ladderSpot: a.def.ladderRef ? a.ladderSpot : null, ladderRef: a.def.ladderRef && a.ladderMult ? a.def.ladderRef : null,
     pulse: a.pulse, tilt: a.tilt, horizons: a.horizons || [], pulseSpark: a.ticks.slice(-120).map(x => x[1]),
-    priceSpark: p ? minuteSeries(p, minute(now()) - 180, minute(now())).filter(v => v != null) : [],
+    priceSpark: p ? spark3h(p) : [], temp: !!a.temp,
+    pending: [...a.links.keys()].filter(tk => !seriesSeen.has(tk)).length,
     count: rows.length, series: a.links.size, movers: rows.slice(0, limit), correlated: corr,
   };
+}
+// 3 hours of minute closes, thinned to every 3rd minute (60 points) to keep the stream light.
+function spark3h(p) { return minuteSeries(p, minute(now()) - 180, minute(now())).filter((v, i) => v != null && i % 3 === 0); }
+// Perps not being fully tracked: price, change and chart only.
+function liteSnapshot(p) {
+  return { sym: p.sym, name: (U.META[p.sym] || {}).name || p.title, cls: p.cls, lite: true, spot: p.spot, open: p.open,
+    chg: { m1: pct(p, 60e3), m15: pct(p, 15 * 60e3), h1: pct(p, 3600e3) }, priceSpark: spark3h(p) };
 }
 // % change vs. the price ms ago; uses the backfilled minute history so 1h works right after a restart.
 function pct(p, ms) {
@@ -568,8 +588,9 @@ function pct(p, ms) {
 }
 function snapshot() {
   return {
-    t: now(), tickMs, pollMs: effPoll, polled: lastBatch, auth: creds ? creds.tier : null, keyError, warming: now() - bootAt < 4 * 60e3, markets: markets.size, reqs: reqCount, errs: errCount, booted,
-    book: [...book.keys()].map(s => assetSnapshot(s, 25)).filter(Boolean),
+    t: now(), tickMs, pollMs: effPoll, polled: lastBatch, auth: creds ? creds.tier : null, keyError, warming: now() - bootAt < 4 * 60e3, markets: markets.size, reqs: reqCount, errs: errCount, limited, queued: [queues[0].length, queues[1].length], booted,
+    book: [...book.keys()].map(s => assetSnapshot(s, 12)).filter(Boolean),
+    others: [...perps.values()].filter(p => !book.has(p.sym) && p.spot).map(liteSnapshot),
     feed: feed.slice(0, 60),
   };
 }
@@ -613,7 +634,18 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/api/universe') {
     return json(res, 200, [...perps.values()].map(p => ({ sym: p.sym, name: (U.META[p.sym] || {}).name || p.title, cls: p.cls, spot: p.spot, inBook: book.has(p.sym) })).sort((a, b) => a.cls.localeCompare(b.cls) || a.sym.localeCompare(b.sym)));
   }
+  if (url.pathname === '/api/track' && req.method === 'POST') {
+    // Track an asset's Kalshi events on demand without adding it to the saved book.
+    const sym = String((await body(req)).sym || '').toUpperCase();
+    if (!perps.has(sym)) return json(res, 404, { error: 'unknown symbol' });
+    if (!book.has(sym)) {
+      const a = buildAsset(sym); a.temp = true; a.seen = now();
+      discoveryLoop().then(backfill).then(refreshCorr).catch(() => {});
+    }
+    return json(res, 200, { ok: true });
+  }
   if (url.pathname.startsWith('/api/asset/')) {
+    const sa = book.get(decodeURIComponent(url.pathname.slice(11)).toUpperCase()); if (sa) sa.seen = now();
     const s = assetSnapshot(decodeURIComponent(url.pathname.slice(11)).toUpperCase(), 500);
     return s ? json(res, 200, s) : json(res, 404, { error: 'not in book' });
   }
@@ -631,6 +663,7 @@ const server = http.createServer(async (req, res) => {
       bookCfg.custom[sym] = { name: String(b.name).slice(0, 60), kw: b.kw ? String(b.kw).slice(0, 200) : undefined, proxy: perps.has(String(b.proxy || '').toUpperCase()) ? String(b.proxy).toUpperCase() : 'US500', sector: U.SECTORS[b.sector] ? b.sector : undefined };
     }
     if (!bookCfg.syms.includes(sym)) bookCfg.syms.push(sym);
+    if (book.has(sym)) book.get(sym).temp = false;
     saveBook();
     const a = buildAsset(sym);
     json(res, 200, { ok: true, series: a ? a.links.size : 0 });
@@ -665,8 +698,18 @@ async function boot() {
     setTimeout(loop, Math.max(0, effPoll - (now() - t)));
   };
   loop();
+  // Log event-loop stalls (also catches the host sleeping), so slow ticks can be told apart from slow API calls.
+  let beat = now();
+  setInterval(() => { const lag = now() - beat - 1000; if (lag > 2000) log(`stall: event loop paused ${(lag / 1000).toFixed(1)}s`); beat = now(); }, 1000);
   setInterval(() => discoveryLoop().then(backfill).catch(e => log('disc', e.message)), 30e3);
   setInterval(refreshCorr, 20e3);
+  backfill(true).catch(() => {});   // 3h charts for every other perp, in the background
+  // Drop on-demand assets nobody has looked at for 15 minutes.
+  setInterval(() => {
+    let dropped = false;
+    for (const [sym, a] of book) if (a.temp && now() - a.seen > 15 * 60e3) { book.delete(sym); dropped = true; }
+    if (dropped) relink();
+  }, 60e3);
   setInterval(() => calibrate().catch(() => {}), 3600e3);
   setInterval(() => loadSeries().then(() => { for (const s of book.keys()) buildAsset(s); }).catch(() => {}), 6 * 3600e3);
 }

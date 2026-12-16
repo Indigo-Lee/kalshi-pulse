@@ -10,8 +10,9 @@ const seenWire = new Set();
 
 const GROUPS = [
   ['Metals', 'Metals'], ['Energy', 'Energy'], ['Crypto', 'Crypto'],
-  ['Indices', 'Indices'], ['Equities', 'Stocks'], ['FX', 'Currencies'],
+  ['Indices', 'Indices'], ['FX', 'Currencies'], ['Equities', 'Stocks'],
 ];
+let classFilter = localStorage.getItem('pulse.class') || '';
 
 // ─── formatting ───────────────────────────────────────────────
 function signed(v, digits, suffix = '') {
@@ -62,16 +63,26 @@ function renderWatch() {
     <th title="The middle of Kalshi's price markets for that settlement">EXPECTED PRICE</th>
     <th title="Open Kalshi markets linked to this asset">MARKETS</th><th>3-HOUR CHART</th></tr></thead>`;
   const groups = new Map(GROUPS.map(([k]) => [k, []]));
-  for (const a of state.book) (groups.get(a.cls) || groups.get('Equities')).push(a);
+  const all = [...state.book, ...(state.others || [])];
+  for (const a of all) (groups.get(a.cls) || groups.get('Equities')).push(a);
+  // Filter links: All · Metals · Energy · …
+  $('#classFilter').innerHTML = [['', 'All', all.length], ...GROUPS.map(([k, title]) => [k, title, groups.get(k).length])]
+    .filter(([, , n]) => n).map(([k, title, n]) => `<a href="#" data-class="${k}" class="${classFilter === k ? 'on' : ''}">${title} <span class="muted">${n}</span></a>`).join('');
   let body = '';
   for (const [cls, title] of GROUPS) {
-    const rows = groups.get(cls); if (!rows.length) continue;
+    if (classFilter && classFilter !== cls) continue;
+    // tracked assets first (they have probabilities), then the rest alphabetically
+    const rows = groups.get(cls).sort((x, y) => (!!x.lite - !!y.lite) || x.sym.localeCompare(y.sym));
+    if (!rows.length) continue;
     body += `<tr class="group"><td colspan="9">${title}</td></tr>`;
     for (const a of rows) {
-      // nearest settlement with a usable probability: day first, then hour, week, month
-      const pick = ['day', '1h', 'week', 'month'].map(h => hz(a, h)).find(x => x && x.pUp != null);
+      const pick = a.lite ? null : ['day', '1h', 'week', 'month'].map(h => hz(a, h)).find(x => x && x.pUp != null);
       const last = a.ladderSpot && a.ladderRef ? a.ladderSpot : a.spot;
-      body += `<tr class="asset${a.sym === selected ? ' selected' : ''}" data-sym="${a.sym}">
+      const reason = a.lite ? 'Open to load related Kalshi events'
+        : a.noRise ? "Kalshi's gas markets track a different price than this contract"
+        : a.pending ? `Finding Kalshi markets… (${a.pending} series left)`
+        : 'No Kalshi price markets for this asset';
+      body += `<tr class="asset${a.sym === selected ? ' selected' : ''}${a.lite ? ' lite' : ''}" data-sym="${a.sym}" data-lite="${a.lite ? 1 : ''}">
         <td><span class="sym">${a.sym}</span><span class="name">${esc(a.name)}</span></td>
         <td class="num">${price(last)}${a.open === false ? ' <span class="muted" title="Perpetual market closed">(closed)</span>' : ''}</td>
         <td class="num">${pct(a.chg && a.chg.m15)}</td>
@@ -79,16 +90,22 @@ function renderWatch() {
         ${pick ? `<td class="num rise">${prob(pick.pUp)}</td>
         <td class="num muted">${until(pick.close)}</td>
         <td class="num">${pick.median ? price(pick.median) : '<span class="muted">–</span>'}</td>`
-        : `<td colspan="3" class="none">${a.noRise ? "Kalshi's gas markets track a different price than this contract" : state.warming ? 'Finding price markets…' : 'No Kalshi price markets for this asset'}</td>`}
-        <td class="num">${a.count.toLocaleString()}</td>
+        : `<td colspan="3" class="none">${reason}</td>`}
+        <td class="num">${a.lite ? '<span class="muted">–</span>' : a.count.toLocaleString()}</td>
         <td>${spark(a.priceSpark)}</td></tr>`;
     }
   }
   $('#watch').innerHTML = head + `<tbody>${body}</tbody>`;
 }
-$('#watch').addEventListener('click', e => {
+$('#watch').addEventListener('click', async e => {
   const tr = e.target.closest('tr.asset'); if (!tr) return;
+  if (tr.dataset.lite) await fetch('/api/track', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sym: tr.dataset.sym }) });
   select(tr.dataset.sym);
+  $('#detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+$('#classFilter').addEventListener('click', e => {
+  const a = e.target.closest('a[data-class]'); if (!a) return;
+  e.preventDefault(); classFilter = a.dataset.class; localStorage.setItem('pulse.class', classFilter); renderWatch();
 });
 function select(sym) {
   selected = sym; localStorage.setItem('pulse.selected', sym);
@@ -203,7 +220,7 @@ function connect() {
   const es = new EventSource('/api/stream');
   es.onmessage = e => {
     state = JSON.parse(e.data);
-    if (!selected || !state.book.find(a => a.sym === selected)) selected = state.book[0] && state.book[0].sym;
+    if (!selected || ![...state.book, ...(state.others || [])].find(a => a.sym === selected)) selected = state.book[0] && state.book[0].sym;
     renderStatus(); renderWatch(); renderFeeds(); loadDetail();
   };
 }
