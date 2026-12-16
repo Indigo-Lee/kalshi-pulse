@@ -16,7 +16,7 @@ open http://localhost:8790
 | Event markets: gold/silver/copper/BTC/XRP price ladders, Fed, CPI, tariffs, earnings, export controls… | `GET /markets?series_ticker=…`, `GET /markets?tickers=…` | probabilities, deltas, implied prices |
 | 1-minute candles (perps and events) | `GET /margin/markets/{t}/candlesticks`, `GET /markets/candlesticks` | backfills 3h of history so correlations work at startup |
 
-Default watchlist (26 assets): gold, silver, copper, platinum, palladium, WTI, Brent, natural gas, BTC, ETH, XRP, SOL, DOGE, BNB, HYPE, LINK, LTC, S&P 500, Nasdaq-100, Russell 2000, EUR/USD, GBP/USD, USD/JPY, USD/CAD, AUD/USD and NVDA. Every other Kalshi perp (all ~150) is listed below them with its live price, change and 3-hour chart; click one to load its related Kalshi events. On-demand assets are dropped after 15 minutes without a viewer. Add anything else from the box at the top:
+Default watchlist (26 assets): gold, silver, copper, platinum, palladium, WTI, Brent, natural gas, BTC, ETH, XRP, SOL, DOGE, BNB, HYPE, LINK, LTC, S&P 500, Nasdaq-100, Russell 2000, EUR/USD, GBP/USD, USD/JPY, USD/CAD, AUD/USD and NVDA. Every other Kalshi perp (all ~150) is listed below them with its live price, change and 3-hour chart; click one to load its related Kalshi events. With an API key, every perp's own Kalshi price markets are tracked live automatically. On-demand assets are dropped after 15 minutes without a viewer. Add anything else from the box at the top:
 - **Any Kalshi perp symbol** (AAPL, NVDA, ETH, WTI, USDJPY…) uses its own perp price.
 - **Any other ticker** (say F for Ford): give it a name, and it's tracked through events that mention it, priced via a proxy perp (US500 by default).
 

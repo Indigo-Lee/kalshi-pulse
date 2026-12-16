@@ -101,7 +101,19 @@ function useKey(c) {
   POLL_MS = t ? Math.min(PUBLIC_POLL_MS, t.poll) : PUBLIC_POLL_MS;
   tokens = Math.min(tokens, RPS);
   if (c) keyError = null;
+  autoTrack();
   log(c ? `API key active (${c.tier}): ${RPS} req/s, refresh every ${POLL_MS} ms` : `public API: ${RPS} req/s, refresh every ${POLL_MS} ms`);
+}
+// With an API key there's budget to track every perp's own Kalshi price markets live
+// (direct series only, so the load stays proportional). Without one, those rows stay price-only.
+function autoTrack() {
+  if (!perps.size) return;
+  let changed = false;
+  if (creds) { for (const sym of perps.keys()) if (!book.has(sym)) { buildAsset(sym, true); changed = true; } }
+  else for (const [sym, a] of book) if (a.auto) { book.delete(sym); changed = true; }
+  if (!changed) return;
+  relink();
+  if (booted) discoveryLoop().then(backfill).then(refreshCorr).catch(() => {});
 }
 // Validate a key against Kalshi and read its tier from GET /account/limits.
 async function checkKey(keyId, pem) {
@@ -252,7 +264,7 @@ async function loadPerps(prio = 0) {
   }
 }
 
-function linksFor(def) {
+function linksFor(def, directOnly = false) {
   const links = new Map();
   const add = (tk, tier, rel) => { const cur = links.get(tk); if (!cur || cur.rel < rel) links.set(tk, { tier, rel }); };
   const secRe = U.SECTORS[def.sector];
@@ -261,6 +273,7 @@ function linksFor(def) {
     if (U.JUNK.test(s.ticker)) continue;
     const text = `${s.title}`;
     if (U.CATS.direct.has(s.category) && (def.kw.test(text) || (def.tk && def.tk.test(s.ticker)))) { add(s.ticker, 'direct', 1); continue; }
+    if (directOnly) continue;
     if (secRe && U.CATS.sector.has(s.category) && secRe.test(text)) sectorHits.push(s);
     else if (U.CATS.macro.has(s.category) && U.MACRO.test(text)) macroHits.push(s);
   }
@@ -271,14 +284,15 @@ function linksFor(def) {
   return links;
 }
 
-function buildAsset(sym) {
+function buildAsset(sym, auto = false) {
   const custom = (bookCfg.custom || {})[sym];
   const perp = perps.get(sym);
   if (!perp && !custom) return null;
   const def = U.assetDef(sym, perp, custom);
   def.priceSym = perp ? sym : (custom.proxy || 'US500');
   const a = book.get(sym) || { pulseTicks: [], mins: new Map(), ticks: [] };
-  Object.assign(a, { def, links: linksFor(def) });
+  Object.assign(a, { def, links: linksFor(def, auto || a.auto) });
+  if (auto) a.auto = true;
   book.set(sym, a);
   return a;
 }
@@ -302,7 +316,7 @@ async function discoverSeries(tk) {
   let keep = [...out].map(t => markets.get(t));
   if (keep.length > 40) {
     keep.sort((a, b) => score(b) - score(a));
-    for (const mk of keep.slice(40)) out.delete(mk.ticker);
+    for (const mk of keep.slice(40)) { out.delete(mk.ticker); dropMarket(mk.ticker); }
     function score(mk) { return (1 - Math.abs(mk.prob - 0.5) * 2) * 2 + Math.log10(1 + mk.vol24) / 3 + (mk.close - now() < 864e5 ? 1 : 0); }
   }
   const prev = seriesSeen.get(tk);
@@ -663,7 +677,7 @@ const server = http.createServer(async (req, res) => {
       bookCfg.custom[sym] = { name: String(b.name).slice(0, 60), kw: b.kw ? String(b.kw).slice(0, 200) : undefined, proxy: perps.has(String(b.proxy || '').toUpperCase()) ? String(b.proxy).toUpperCase() : 'US500', sector: U.SECTORS[b.sector] ? b.sector : undefined };
     }
     if (!bookCfg.syms.includes(sym)) bookCfg.syms.push(sym);
-    if (book.has(sym)) book.get(sym).temp = false;
+    if (book.has(sym)) Object.assign(book.get(sym), { temp: false, auto: false });
     saveBook();
     const a = buildAsset(sym);
     json(res, 200, { ok: true, series: a ? a.links.size : 0 });
@@ -685,6 +699,7 @@ async function boot() {
   await Promise.all([loadSeries(), loadPerps()]);
   log(`perps: ${perps.size}`);
   for (const s of bookCfg.syms) { const a = buildAsset(s); if (a) log(`${s}: ${a.links.size} linked series`); }
+  autoTrack();
   await discoveryLoop(350); // direct ladders first; the 30s loop picks up the rest
   log(`tracking ${markets.size} markets across ${seriesSeen.size} series`);
   await backfill(); refreshCorr(); await calibrate();

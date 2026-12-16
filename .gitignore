@@ -5,3 +5,4 @@ book.json
 credentials.json
 *.pem
 *.key
+*.cpuprofile

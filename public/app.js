@@ -78,7 +78,7 @@ function renderWatch() {
     for (const a of rows) {
       const pick = a.lite ? null : ['day', '1h', 'week', 'month'].map(h => hz(a, h)).find(x => x && x.pUp != null);
       const last = a.ladderSpot && a.ladderRef ? a.ladderSpot : a.spot;
-      const reason = a.lite ? 'Open to load related Kalshi events'
+      const reason = a.lite ? '<a href="#" class="addkey">Paste your Kalshi API key to track live</a>'
         : a.noRise ? "Kalshi's gas markets track a different price than this contract"
         : a.pending ? `Finding Kalshi markets… (${a.pending} series left)`
         : 'No Kalshi price markets for this asset';
@@ -98,6 +98,7 @@ function renderWatch() {
   $('#watch').innerHTML = head + `<tbody>${body}</tbody>`;
 }
 $('#watch').addEventListener('click', async e => {
+  if (e.target.closest('.addkey')) { e.preventDefault(); return openKey(); }
   const tr = e.target.closest('tr.asset'); if (!tr) return;
   if (tr.dataset.lite) await fetch('/api/track', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sym: tr.dataset.sym }) });
   select(tr.dataset.sym);
