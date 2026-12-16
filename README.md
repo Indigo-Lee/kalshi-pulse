@@ -16,7 +16,7 @@ open http://localhost:8790
 | Event markets: gold/silver/copper/BTC/XRP price ladders, Fed, CPI, tariffs, earnings, export controls… | `GET /markets?series_ticker=…`, `GET /markets?tickers=…` | probabilities, deltas, implied prices |
 | 1-minute candles (perps and events) | `GET /margin/markets/{t}/candlesticks`, `GET /markets/candlesticks` | backfills 3h of history so correlations work at startup |
 
-Default book: GOLD, SILVER, COPPER, BTC, XRP, US500. Add anything from the box at the top:
+Default watchlist: gold, silver, copper, platinum, WTI, natural gas, BTC, ETH, XRP, SOL, S&P 500, Nasdaq-100, Russell 2000 and NVDA. Add anything from the box at the top:
 - **Any Kalshi perp symbol** (AAPL, NVDA, ETH, WTI, USDJPY…) uses its own perp price.
 - **Any other ticker** (say F for Ford): give it a name, and it's tracked through events that mention it, priced via a proxy perp (US500 by default).
 
@@ -28,7 +28,7 @@ Each asset is linked to Kalshi *series* in three tiers (see `universe.js`):
 - **sector** (0.6): events that move its sector (chip export controls for semis, OPEC for energy, FDA for pharma…).
 - **macro** (0.4): Fed, CPI, payrolls, GDP, recession, tariffs, yields.
 
-Discovery re-scans short-dated series every 60 s, others every 5 min. Prices refresh every `POLL_MS` (2 s) using batched ticker requests (200 markets per call).
+Discovery re-scans short-dated series every 60 s, others every 5 min. Prices refresh every `POLL_MS` (2 s) using batched ticker requests (200 markets per call). Markets that moved in the last 10 minutes, plus short-dated direct ones, refresh every tick; quiet ones every 4th tick. If the book outgrows the request budget, the interval stretches automatically so discovery still gets about 30% of the requests.
 
 ## The numbers
 
@@ -43,7 +43,7 @@ Discovery re-scans short-dated series every 60 s, others every 5 min. Prices ref
 - **Wire** is any market with volume moving ≥ `ALERT_PTS` (4) points within a minute. These are your headline replacements.
 - **Top movers** score = recent move × link weight × liquidity × (1 + |ρ|).
 
-If a perp's price disagrees with its Kalshi ladder by more than 8% (some index perps track a different reference), P↑ is withheld and only the implied median is shown.
+P↑ is withheld when the perp and the ladder clearly track different references (more than 4% apart within a week, 15% beyond, e.g. a front-month gas future vs. Kalshi's settlement price), when the ladder has traded fewer than 100 contracts in 24 h, or when range buckets cover less than 85% of the probability. S&P 500 and Nasdaq-100 ladders are compared against the SPY/QQQ perps, scaled by index ÷ ETF at the most recent Kalshi settlement. The 15-minute markets ask "up vs. the window's open", so they're shown but never drive Pulse.
 
 ## Config (env vars)
 

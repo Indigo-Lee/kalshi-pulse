@@ -13,7 +13,7 @@ const POLL_MS = +process.env.POLL_MS || 2000;       // price refresh
 const RPS = +process.env.RPS || 8;                  // stay under Kalshi's basic read limit
 const ALERT_PTS = +process.env.ALERT_PTS || 4;      // 1-min move (prob points) that becomes a feed alert
 const BOOK_FILE = path.join(__dirname, 'book.json');
-const DEFAULT_BOOK = ['GOLD', 'SILVER', 'COPPER', 'BTC', 'XRP', 'US500'];
+const DEFAULT_BOOK = ['GOLD', 'SILVER', 'COPPER', 'PLATINUM', 'WTI', 'HHGAS', 'BTC', 'ETH', 'XRP', 'SOL', 'US500', 'USTECH100', 'US2000', 'NVDA'];
 
 const now = () => Date.now();
 const minute = t => Math.floor(t / 60000);
@@ -64,7 +64,7 @@ const seriesSeen = new Map(); // series ticker → {at, tickers:Set, empty}
 const book = new Map();       // sym → asset {def, links: Map(series → {tier, rel}), pulse, pulseTicks}
 const feed = [];              // recent big moves (headline replacements)
 const needCandles = new Set();
-let lastTick = 0, tickMs = 0, booted = false, effPoll = POLL_MS;
+let lastTick = 0, tickMs = 0, booted = false, effPoll = POLL_MS, lastBatch = 0;
 
 function loadBook() {
   try { return JSON.parse(fs.readFileSync(BOOK_FILE, 'utf8')); } catch { return { syms: DEFAULT_BOOK, custom: {} }; }
@@ -148,6 +148,7 @@ function updateMarket(m, seriesTicker) {
   const p = probOf(m);
   if (p != null) {
     const before = mk.ticks.length ? mk.ticks[mk.ticks.length - 1][1] : null;
+    if (before != null && before !== p) mk.changedAt = now();
     pushTick(mk, now(), p);
     mk.prob = p;
     if (booted && before != null) maybeAlert(mk, before, p);
@@ -310,9 +311,19 @@ async function backfill() {
 }
 
 // ─── Live price polling ───────────────────────────────────────────────────
+// Active markets (recently moved, or short-dated direct ones) refresh every tick;
+// quiet ones every 4th tick. Keeps the feed fast with a large book.
+let tickNo = 0;
+function isHot(mk) {
+  if (now() - (mk.changedAt || 0) < 10 * 60e3) return true;
+  for (const l of mk.assets.values()) if (l.rel === 1 && mk.close - now() < 3 * 864e5) return true;
+  return false;
+}
 async function poll() {
   const t0 = now();
-  const tickers = [...markets.keys()];
+  const full = tickNo++ % 4 === 0;
+  const tickers = full ? [...markets.keys()] : [...markets.values()].filter(isHot).map(m => m.ticker);
+  lastBatch = tickers.length;
   const jobs = [loadPerps(0)];
   for (let i = 0; i < tickers.length; i += 200) {
     const chunk = tickers.slice(i, i + 200);
@@ -336,7 +347,9 @@ function ladder(ms) {
   let pts = [];
   if (between.length >= 3) {
     between.sort((a, b) => a.floor - b.floor);
-    const tot = between.reduce((s, m) => s + m.prob, 0); if (tot <= 0) return null;
+    // Range buckets only describe the distribution if they cover (nearly) all of it.
+    const tot = between.reduce((s, m) => s + m.prob, 0);
+    if (tot < 0.85 || tot > 1.2) return null;
     let cum = 0;
     for (const m of between) { cum += m.prob / tot; pts.push({ k: m.cap, p: 1 - cum }); }
     pts.unshift({ k: between[0].floor, p: 1 });
@@ -402,8 +415,12 @@ function computePulses() {
       // Ladder must be about the price: implied median within reach of spot.
       if (spot && L.median && Math.abs(spot / L.median - 1) > 0.5) continue;
       let pUp = spot ? L.surv(spot) : null;
-      const tol = ['15m', '1h', 'day', 'week'].includes(h) ? 0.08 : 0.3;
+      if (h === '15m' && L.n === 1) pUp = ms[0].prob; // "up vs. window open" market: show as-is
+      // Withhold P↑ when the perp and the ladder clearly track different references
+      // (futures basis, index scale) or when the ladder has barely traded.
+      const tol = ['15m', '1h', 'day', 'week'].includes(h) ? 0.04 : 0.15;
       if (pUp != null && L.median && Math.abs(spot / L.median - 1) > tol) pUp = null;
+      if (pUp != null && L.n > 1 && liq < 100) pUp = null;
       const cand = { h, event: ev, series: ms[0].series, close, median: L.median, pUp, n: L.n, liq };
       const cur = byH[h];
       if (!cur || (cand.pUp != null) > (cur.pUp != null) || ((cand.pUp != null) === (cur.pUp != null) && cand.close < cur.close)) byH[h] = cand;
@@ -423,7 +440,7 @@ function computePulses() {
       num_ += w * sgn * d; den += w;
     }
     const tilt = den ? num_ / den : 0;
-    const pick = ['day', '1h', 'week', '15m', 'month'].map(h => byH[h]).find(x => x && x.pUp != null);
+    const pick = ['day', '1h', 'week', 'month'].map(h => byH[h]).find(x => x && x.pUp != null);
     a.pulse = pick ? { v: Math.round(pick.pUp * 1000) / 10, src: `P(above spot) · ${pick.h}`, h: pick.h } : { v: Math.round((50 + 50 * Math.tanh(tilt * 12)) * 10) / 10, src: 'event tilt (1h)' };
     a.tilt = tilt;
     pushTick(a, t, a.pulse.v);
@@ -468,14 +485,14 @@ function assetSnapshot(sym, limit = 30) {
     chg: p ? { m1: pct(p, 60e3), m15: pct(p, 15 * 60e3), h1: pct(p, 3600e3) } : null,
     ladderSpot: a.def.ladderRef ? a.ladderSpot : null, ladderRef: a.def.ladderRef && a.ladderMult ? a.def.ladderRef : null,
     pulse: a.pulse, tilt: a.tilt, horizons: a.horizons || [], pulseSpark: a.ticks.slice(-120).map(x => x[1]),
-    priceSpark: p ? p.ticks.slice(-120).map(x => x[1]) : [],
+    priceSpark: p ? minuteSeries(p, minute(now()) - 180, minute(now())).filter(v => v != null) : [],
     count: rows.length, series: a.links.size, movers: rows.slice(0, limit), correlated: corr,
   };
 }
 function pct(p, ms) { const d = delta(p, ms); const cur = p.spot; return d == null || !cur ? null : d / (cur - d); }
 function snapshot() {
   return {
-    t: now(), tickMs, pollMs: effPoll, markets: markets.size, reqs: reqCount, errs: errCount, booted,
+    t: now(), tickMs, pollMs: effPoll, polled: lastBatch, markets: markets.size, reqs: reqCount, errs: errCount, booted,
     book: [...book.keys()].map(s => assetSnapshot(s, 25)).filter(Boolean),
     feed: feed.slice(0, 60),
   };
@@ -542,7 +559,7 @@ async function boot() {
   await Promise.all([loadSeries(), loadPerps()]);
   log(`perps: ${perps.size}`);
   for (const s of bookCfg.syms) { const a = buildAsset(s); if (a) log(`${s}: ${a.links.size} linked series`); }
-  await discoveryLoop(5000);
+  await discoveryLoop(350); // direct ladders first; the 30s loop picks up the rest
   log(`tracking ${markets.size} markets across ${seriesSeen.size} series`);
   await backfill(); refreshCorr(); await calibrate();
   booted = true;
@@ -550,7 +567,7 @@ async function boot() {
   const loop = async () => {
     const t = now();
     try { await poll(); } catch (e) { log('tick', e.message); }
-    const calls = 1 + Math.ceil(markets.size / 200);
+    const calls = 1 + Math.ceil(lastBatch / 200);
     effPoll = Math.max(POLL_MS, Math.ceil(calls / (RPS * 0.7) * 1000));
     setTimeout(loop, Math.max(0, effPoll - (now() - t)));
   };

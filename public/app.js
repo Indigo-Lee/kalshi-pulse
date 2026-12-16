@@ -1,158 +1,238 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-let state = null, openSym = null, detail = null, seenWire = new Set();
+
+let state = null;
+let detail = null;
+let selected = localStorage.getItem('pulse.selected');
+let filter = '';
+let sortBy = 'score';
+const seenWire = new Set();
+
+const GROUPS = [
+  ['Metals', 'Metals'], ['Energy', 'Energy'], ['Crypto', 'Crypto'],
+  ['Indices', 'Indices'], ['Equities', 'Stocks'], ['FX', 'Currencies'],
+];
 
 // ─── formatting ───────────────────────────────────────────────
-const pts = d => d == null ? '<span class="muted">·</span>' : `<span class="${d > 0 ? 'up' : d < 0 ? 'down' : 'muted'}">${d > 0 ? '+' : ''}${(d * 100).toFixed(1)}</span>`;
-const pct = d => d == null ? '·' : `<span class="${d > 0 ? 'up' : d < 0 ? 'down' : 'muted'}">${d > 0 ? '+' : ''}${(d * 100).toFixed(2)}%</span>`;
-const prob = p => p == null ? '·' : `${(p * 100).toFixed(p < .1 || p > .9 ? 1 : 0)}%`;
-function price(v) {
-  if (v == null) return '·';
-  const a = Math.abs(v);
-  return v.toLocaleString(undefined, { maximumFractionDigits: a >= 1000 ? 1 : a >= 10 ? 2 : a >= 1 ? 3 : 4 });
+function signed(v, digits, suffix = '') {
+  if (v == null || isNaN(v)) return '<span class="muted">–</span>';
+  const cls = v > 0 ? 'up' : v < 0 ? 'down' : 'muted';
+  return `<span class="${cls}">${v > 0 ? '+' : ''}${v.toFixed(digits)}${suffix}</span>`;
 }
-const ago = t => { const s = Math.round((Date.now() - t) / 1000); return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m` : `${Math.floor(s / 3600)}h`; };
-const until = t => { const s = Math.round((t - Date.now()) / 1000); if (s < 0) return 'closed'; if (s < 3600) return `${Math.ceil(s / 60)}m`; if (s < 172800) return `${Math.round(s / 3600)}h`; return `${Math.round(s / 86400)}d`; };
+const pts = d => d == null ? '<span class="muted">–</span>' : signed(d * 100, 1);
+const pct = d => d == null ? '<span class="muted">–</span>' : signed(d * 100, 2, '%');
+const prob = p => p == null ? '–' : `${(p * 100).toFixed(p < .1 || p > .9 ? 1 : 0)}%`;
+function price(v) {
+  if (v == null) return '–';
+  const a = Math.abs(v);
+  return v.toLocaleString(undefined, { minimumFractionDigits: a >= 1000 ? 1 : a >= 10 ? 2 : a >= 1 ? 3 : 4, maximumFractionDigits: a >= 1000 ? 1 : a >= 10 ? 2 : a >= 1 ? 3 : 4 });
+}
+function ago(t) { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.floor(s / 60)}m ago` : `${Math.floor(s / 3600)}h ago`; }
+function until(t) {
+  const s = Math.round((t - Date.now()) / 1000);
+  if (s < 0) return 'closed';
+  if (s < 3600) return `${Math.ceil(s / 60)} min`;
+  if (s < 172800) return `${Math.round(s / 3600)} hr`;
+  return `${Math.round(s / 86400)} days`;
+}
 const kalshiUrl = series => `https://kalshi.com/markets/${String(series || '').toLowerCase()}`;
-const rhoCell = r => r.rho == null ? '<span class="muted">·</span>' : `<span class="${r.rho > 0 ? 'up' : 'down'}">${r.rho > 0 ? '+' : ''}${r.rho.toFixed(2)}</span>${r.lead != null && Math.abs(r.lead) > .25 && Math.abs(r.lead) > Math.abs(r.rho) ? ' <span class="tag lead" title="Moves a minute before price">leads</span>' : ''}`;
-
-function spark(vals, { min, max, color } = {}) {
+function label(r) {
+  const t = r.title || '';
+  return r.yes && !t.includes(r.yes) ? `${t} (${r.yes})` : t;
+}
+function spark(vals) {
   vals = (vals || []).filter(v => v != null);
   if (vals.length < 2) return '<svg class="spark"></svg>';
-  const lo = min ?? Math.min(...vals), hi = max ?? Math.max(...vals), span = hi - lo || 1;
-  const pts = vals.map((v, i) => `${(i / (vals.length - 1)) * 100},${28 - ((v - lo) / span) * 26}`).join(' ');
-  const c = color || (vals[vals.length - 1] >= vals[0] ? 'var(--up)' : 'var(--down)');
-  return `<svg class="spark" viewBox="0 0 100 30" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="${c}" stroke-width="1.4" vector-effect="non-scaling-stroke"/></svg>`;
+  const lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || 1;
+  const d = vals.map((v, i) => `${(i / (vals.length - 1)) * 100},${24 - ((v - lo) / span) * 22}`).join(' ');
+  const col = vals[vals.length - 1] >= vals[0] ? 'var(--up)' : 'var(--down)';
+  return `<svg class="spark" viewBox="0 0 100 26" preserveAspectRatio="none"><polyline points="${d}" fill="none" stroke="${col}" stroke-width="1.25" vector-effect="non-scaling-stroke"/></svg>`;
 }
+const hz = (a, h) => (a.horizons || []).find(x => x.h === h);
 
-// ─── rendering ────────────────────────────────────────────────
-function assetCard(a) {
-  const v = a.pulse ? a.pulse.v : 50;
-  const col = v >= 55 ? 'up' : v <= 45 ? 'down' : '';
-  const hz = a.horizons.length ? `<table class="hz">${a.horizons.map(h => `
-      <tr><td>${h.h}</td><td title="Kalshi-implied median price">${h.median ? '~' + price(h.median) : '·'}</td>
-      <td title="P(settles above current price)">${h.pUp != null ? 'P↑ ' + prob(h.pUp) : '<span class="muted">P↑ ·</span>'}</td>
-      <td class="muted">${until(h.close)}</td></tr>`).join('')}</table>`
-    : `<div class="muted" style="font-size:11px;margin-top:4px">No price ladder on Kalshi; index uses linked events.</div>`;
-  const mini = a.movers.slice(0, 4).map(r => `<div class="m"><span title="${esc(r.title)}"><span class="tag ${r.tier}">${r.tier[0].toUpperCase()}</span>${esc(short(r))}</span><span class="mono">${prob(r.p)} ${pts(r.d5 ?? r.d24)}</span></div>`).join('');
-  return `<div class="card asset" data-sym="${a.sym}">
-    <div class="a-top">
-      <div><span class="a-sym">${a.sym}</span><span class="a-name">${esc(a.name)}${a.proxy ? ` · priced via ${a.priceSym}` : ''}</span></div>
-      <div><div class="a-px">${price(a.spot)}${a.open === false ? ' <span class="muted" title="perp market closed">⏸</span>' : ''}</div>
-      ${a.ladderRef && a.ladderSpot ? `<div class="a-chg" title="Index level used against Kalshi's ladders: ${a.ladderRef} perp × index/ETF ratio from the last Kalshi settlement">index ≈ ${price(a.ladderSpot)} via ${a.ladderRef}</div>` : ''}
-      <div class="a-chg">1m ${pct(a.chg && a.chg.m1)} · 15m ${pct(a.chg && a.chg.m15)} · 1h ${pct(a.chg && a.chg.h1)}</div></div>
-    </div>
-    <div class="pulse"><div class="pulse-v ${col}">${v.toFixed(1)}</div><div class="gauge"><i style="left:${Math.max(0, Math.min(100, v))}%"></i></div></div>
-    <div class="pulse-src"><span>${esc(a.pulse ? a.pulse.src : '')}</span><span>${a.count} mkts · ${a.series} series</span></div>
-    <div class="sparks"><div>pulse${spark(a.pulseSpark, { color: 'var(--amber)' })}</div><div>price${spark(a.priceSpark)}</div></div>
-    ${hz}
-    <div class="mini">${mini || '<div class="empty">Discovering markets…</div>'}</div>
-  </div>`;
-}
-function short(r) {
-  const t = r.title || '';
-  const y = r.yes && !t.includes(r.yes) ? ` — ${r.yes}` : '';
-  return (t.length > 70 ? t.slice(0, 68) + '…' : t) + y;
-}
-
-function render() {
-  if (!state) return;
-  $('#live').classList.toggle('on', Date.now() - state.t < 10000);
-  $('#status').textContent = `${state.markets} markets · tick ${state.tickMs}ms / ${state.pollMs}ms · ${state.reqs} API calls${state.errs ? ` · ${state.errs} errors` : ''}${state.booted ? '' : ' · warming up…'}`;
-  $('#assets').innerHTML = state.book.map(assetCard).join('') || '<div class="empty">Add an asset to start.</div>';
-
-  // Wire: newest first, flash new ones
-  const wire = state.feed.map(f => {
-    const fresh = !seenWire.has(f.ticker + f.t); seenWire.add(f.ticker + f.t);
-    return `<div class="w" style="${fresh ? '' : 'animation:none'}">
-      <div class="t">${ago(f.t)} ago · ${f.assets.map(s => `<span class="tag">${s}</span>`).join('')}</div>
-      <div class="h"><a href="${kalshiUrl(f.series)}" target="_blank" rel="noopener">${esc(f.title)}${f.yes && !String(f.title).includes(f.yes) ? ' — ' + esc(f.yes) : ''}</a></div>
-      <div class="mono">${prob(f.from)} → <b>${prob(f.to)}</b> ${pts(f.d)}</div></div>`;
-  }).join('');
-  $('#wire').innerHTML = wire || '<div class="empty">Waiting for the first big move…</div>';
-
-  // Top movers across the book (dedupe by ticker)
-  const seen = new Map();
-  for (const a of state.book) for (const r of a.movers) {
-    const cur = seen.get(r.ticker);
-    if (!cur || r.score > cur.score) seen.set(r.ticker, { ...r, sym: a.sym, syms: [...((cur && cur.syms) || []), a.sym] });
-    else cur.syms.push(a.sym);
+// ─── watchlist ────────────────────────────────────────────────
+function renderWatch() {
+  const head = `<thead><tr>
+    <th>Asset</th><th>Last</th><th>15m</th><th>1h</th>
+    <th title="Probability of settling above the current price, nearest usable horizon">Pulse</th>
+    <th title="P(above current price) by the next hourly settlement">P↑ 1h</th><th>P↑ day</th><th>P↑ week</th><th>P↑ month</th>
+    <th title="Kalshi-implied median for the next daily settlement">Implied (day)</th><th>Markets</th><th>Last 3 hours</th></tr></thead>`;
+  const groups = new Map(GROUPS.map(([k]) => [k, []]));
+  for (const a of state.book) (groups.get(a.cls) || groups.get('Equities')).push(a);
+  let body = '';
+  for (const [cls, title] of GROUPS) {
+    const rows = groups.get(cls); if (!rows.length) continue;
+    body += `<tr class="group"><td colspan="12">${title}</td></tr>`;
+    for (const a of rows) {
+      const v = a.pulse ? a.pulse.v : null;
+      const p = h => { const x = hz(a, h); return x && x.pUp != null ? prob(x.pUp) : '<span class="muted">–</span>'; };
+      const day = hz(a, 'day');
+      const last = a.ladderSpot && a.ladderRef ? a.ladderSpot : a.spot;
+      body += `<tr class="asset${a.sym === selected ? ' selected' : ''}" data-sym="${a.sym}">
+        <td><span class="sym">${a.sym}</span><span class="name">${esc(a.name)}</span></td>
+        <td class="num">${price(last)}${a.open === false ? ' <span class="muted" title="Perpetual market closed">(closed)</span>' : ''}</td>
+        <td class="num">${pct(a.chg && a.chg.m15)}</td>
+        <td class="num">${pct(a.chg && a.chg.h1)}</td>
+        <td class="num" title="${esc(a.pulse ? a.pulse.src : '')}"><span class="pulse">${v == null ? '–' : v.toFixed(1)}<span class="bar"><i style="width:${v == null ? 0 : Math.max(0, Math.min(100, v))}%"></i></span></span></td>
+        <td class="num">${p('1h')}</td><td class="num">${p('day')}</td><td class="num">${p('week')}</td><td class="num">${p('month')}</td>
+        <td class="num">${day && day.median ? price(day.median) : '<span class="muted">–</span>'}</td>
+        <td class="num">${a.count.toLocaleString()}</td>
+        <td>${spark(a.priceSpark)}</td></tr>`;
+    }
   }
-  // one row per event: neighbouring strikes of a ladder move together
-  const byEvent = new Map();
-  for (const r of [...seen.values()].sort((a, b) => b.score - a.score)) if (!byEvent.has(r.event)) byEvent.set(r.event, r);
-  const top = [...byEvent.values()].slice(0, 18);
-  $('#movers').innerHTML = top.map(r => `<div class="mv">
-    <div class="q"><a href="${kalshiUrl(r.series)}" target="_blank" rel="noopener" title="${esc(r.title)}">${esc(short(r))}</a></div>
-    <div class="n">${prob(r.p)}</div>
-    <div class="muted" style="font-size:11px">${[...new Set(r.syms)].map(s => `<span class="tag">${s}</span>`).join('')}<span class="tag ${r.tier}">${r.tier}</span> ρ ${rhoCell(r)}</div>
-    <div class="n">${pts(r.d1)} ${pts(r.d5)} ${pts(r.d60)}</div></div>`).join('') || '<div class="empty">Collecting price history…</div>';
-
-  if (openSym) loadDetail();
+  $('#watch').innerHTML = head + `<tbody>${body}</tbody>`;
+}
+$('#watch').addEventListener('click', e => {
+  const tr = e.target.closest('tr.asset'); if (!tr) return;
+  select(tr.dataset.sym);
+});
+function select(sym) {
+  selected = sym; localStorage.setItem('pulse.selected', sym);
+  detail = null; renderWatch(); loadDetail();
 }
 
-// ─── detail drawer ────────────────────────────────────────────
+// ─── detail ───────────────────────────────────────────────────
 async function loadDetail() {
-  try { detail = await (await fetch(`/api/asset/${encodeURIComponent(openSym)}`)).json(); } catch { return; }
-  if (detail.error) { closeDrawer(); return; }
+  if (!selected) return;
+  try {
+    const r = await fetch(`/api/asset/${encodeURIComponent(selected)}`);
+    if (!r.ok) { selected = state && state.book[0] ? state.book[0].sym : null; return; }
+    detail = await r.json();
+  } catch { return; }
   renderDetail();
 }
 function renderDetail() {
-  const d = detail; if (!d) return;
-  $('#dTitle').textContent = `${d.sym} · ${d.name}`;
-  $('#dSub').textContent = `${price(d.spot)} · pulse ${d.pulse ? d.pulse.v.toFixed(1) : '·'} (${d.pulse ? d.pulse.src : ''}) · ${d.count} markets`;
-  const sort = $('#dSort').value, tier = $('#dTier').value;
-  let rows = d.movers.filter(r => !tier || r.tier === tier);
-  const key = { score: r => -r.score, rho: r => -Math.abs(r.rho ?? 0), vol: r => -r.vol24, close: r => r.close }[sort];
-  rows.sort((a, b) => key(a) - key(b));
-  $('#dBody').innerHTML = `<table class="mk"><thead><tr>
-    <th>Market</th><th>P(yes)</th><th>bid/ask</th><th>Δ1m</th><th>Δ5m</th><th>Δ15m</th><th>Δ1h</th><th>Δ24h</th><th title="Correlation of minute moves with ${esc(d.priceSym)} returns, last 3h">ρ</th><th>vol 24h</th><th>closes</th><th>last hour</th></tr></thead><tbody>
-    ${rows.slice(0, 300).map(r => `<tr>
-      <td><span class="tag ${r.tier}">${r.tier}</span><a href="${kalshiUrl(r.series)}" target="_blank" rel="noopener">${esc(r.title)}</a>${r.yes && !String(r.title).includes(r.yes) ? ` <span class="muted">— ${esc(r.yes)}</span>` : ''}</td>
-      <td><b>${prob(r.p)}</b></td><td class="muted">${r.bid != null ? Math.round(r.bid * 100) : '·'}/${r.ask != null ? Math.round(r.ask * 100) : '·'}</td>
-      <td>${pts(r.d1)}</td><td>${pts(r.d5)}</td><td>${pts(r.d15)}</td><td>${pts(r.d60)}</td><td>${pts(r.d24)}</td>
-      <td>${rhoCell(r)}</td><td>${Math.round(r.vol24).toLocaleString()}</td><td class="muted">${until(r.close)}</td>
-      <td>${spark(r.spark, { min: 0, max: 1, color: 'var(--blue)' })}</td></tr>`).join('')}
-    </tbody></table>`;
-}
-function openDrawer(sym) { openSym = sym; $('#drawer').classList.remove('hidden'); $('#dBody').innerHTML = '<div class="empty">Loading…</div>'; loadDetail(); }
-function closeDrawer() { openSym = null; detail = null; $('#drawer').classList.add('hidden'); }
-$('#assets').addEventListener('click', e => { const c = e.target.closest('.asset'); if (c) openDrawer(c.dataset.sym); });
-$('#dClose').onclick = closeDrawer;
-$('#dSort').onchange = $('#dTier').onchange = renderDetail;
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
-$('#dRemove').onclick = async () => { await post({ sym: openSym, remove: true }); toast(`Removed ${openSym}`); closeDrawer(); };
+  const d = detail, el = $('#detail');
+  if (!d) { el.innerHTML = '<p class="empty">Select an asset above.</p>'; return; }
+  const last = d.ladderSpot && d.ladderRef ? d.ladderSpot : d.spot;
+  const outlook = d.horizons.length ? `
+    <table class="outlook">
+      <thead><tr><th>Settles</th><th>Implied price</th><th>P(above current)</th><th>Strikes</th><th>Closes in</th></tr></thead>
+      <tbody>${d.horizons.map(h => `<tr>
+        <td><a href="${kalshiUrl(h.series)}" target="_blank" rel="noopener">${{ '15m': 'Next 15 minutes (vs. window open)', '1h': 'Next hour', day: 'Day', week: 'Week', month: 'Month', year: 'Year' }[h.h]}</a></td>
+        <td class="num">${h.median ? price(h.median) : '–'}</td>
+        <td class="num">${h.pUp != null ? prob(h.pUp) : '–'}</td>
+        <td class="num">${h.n}</td>
+        <td class="num">${until(h.close)}</td></tr>`).join('')}</tbody>
+    </table>` : '<p class="note">Kalshi has no price ladder for this asset. Pulse is built from the linked event markets below.</p>';
 
-// ─── add assets ───────────────────────────────────────────────
+  let rows = d.movers.filter(r => !filter || r.tier === filter);
+  const key = { score: r => -r.score, rho: r => -Math.abs(r.rho ?? 0), vol: r => -r.vol24, close: r => r.close }[sortBy];
+  rows.sort((a, b) => key(a) - key(b));
+  const counts = d.movers.reduce((m, r) => (m[r.tier] = (m[r.tier] || 0) + 1, m), {});
+  const f = (v, t) => `<a href="#" data-filter="${v}" class="${filter === v ? 'on' : ''}">${t}${v ? ` (${counts[v] || 0})` : ''}</a>`;
+
+  el.innerHTML = `
+    <div class="detail-head">
+      <div><h2>${esc(d.name)} <span class="muted">${d.sym}</span></h2>
+        <div class="sub">${d.proxy ? `Priced via ${d.priceSym}. ` : ''}${d.ladderRef ? `Index level from ${d.ladderRef} × last Kalshi settlement ratio. ` : ''}${d.series} linked Kalshi series, ${d.count} open markets.</div></div>
+      <div><div class="price">${price(last)}</div><div class="sub" style="text-align:right">1m ${pct(d.chg && d.chg.m1)} · 15m ${pct(d.chg && d.chg.m15)} · 1h ${pct(d.chg && d.chg.h1)}</div></div>
+    </div>
+    <div class="stats">
+      <div><b>${d.pulse ? d.pulse.v.toFixed(1) : '–'}</b>Pulse</div>
+      <div><b>${d.pulse ? esc(d.pulse.src) : '–'}</b>Source</div>
+      <div><b>${d.tilt != null ? (d.tilt * 100 >= 0 ? '+' : '') + (d.tilt * 100).toFixed(2) : '–'}</b>Event tilt, 1h (pts)</div>
+    </div>
+    <div class="subhead"><h3>Outlook</h3></div>
+    ${outlook}
+    <div class="subhead">
+      <h3>Related markets</h3>
+      <div class="filters">${f('', 'All')} ${f('direct', 'Direct')} ${f('sector', 'Sector')} ${f('macro', 'Macro')}
+        <select id="sortBy" aria-label="Sort">
+          <option value="score">Biggest movers</option><option value="rho">Correlation</option>
+          <option value="vol">24h volume</option><option value="close">Closing soonest</option>
+        </select>
+        <button class="link" id="removeAsset">Remove ${d.sym}</button>
+      </div>
+    </div>
+    <div class="table-scroll"><table class="markets">
+      <thead><tr><th>Market</th><th style="text-align:left">Link</th><th>Yes</th><th>Bid / ask</th><th>1m</th><th>5m</th><th>1h</th><th>24h</th>
+      <th title="Correlation of minute-by-minute probability changes with ${esc(d.priceSym)} returns over the last 3 hours">Corr.</th><th>Vol 24h</th><th>Closes in</th></tr></thead>
+      <tbody>${rows.slice(0, 150).map(r => `<tr>
+        <td><a href="${kalshiUrl(r.series)}" target="_blank" rel="noopener">${esc(label(r))}</a></td>
+        <td class="kind">${r.tier[0].toUpperCase() + r.tier.slice(1)}</td>
+        <td class="num"><b>${prob(r.p)}</b></td>
+        <td class="num muted">${r.bid != null ? Math.round(r.bid * 100) : '–'} / ${r.ask != null ? Math.round(r.ask * 100) : '–'}</td>
+        <td class="num">${pts(r.d1)}</td><td class="num">${pts(r.d5)}</td><td class="num">${pts(r.d60)}</td><td class="num">${pts(r.d24)}</td>
+        <td class="num">${r.rho == null ? '<span class="muted">–</span>' : signed(r.rho, 2)}${r.lead != null && Math.abs(r.lead) > .25 && Math.abs(r.lead) > Math.abs(r.rho ?? 0) ? ' <span class="muted" title="Moves about a minute before the price">leads</span>' : ''}</td>
+        <td class="num">${Math.round(r.vol24).toLocaleString()}</td>
+        <td class="num muted">${until(r.close)}</td></tr>`).join('') || '<tr><td colspan="11" class="empty">No markets yet. Discovery runs every 30 seconds.</td></tr>'}</tbody>
+    </table></div>`;
+  $('#sortBy').value = sortBy;
+}
+$('#detail').addEventListener('click', async e => {
+  const a = e.target.closest('a[data-filter]');
+  if (a) { e.preventDefault(); filter = a.dataset.filter; renderDetail(); return; }
+  if (e.target.id === 'removeAsset' && detail) {
+    const sym = detail.sym;
+    await post({ sym, remove: true }); toast(`Removed ${sym}`);
+    selected = null; detail = null; $('#detail').innerHTML = '';
+  }
+});
+$('#detail').addEventListener('change', e => { if (e.target.id === 'sortBy') { sortBy = e.target.value; renderDetail(); } });
+
+// ─── feeds ────────────────────────────────────────────────────
+function renderFeeds() {
+  $('#wire').innerHTML = state.feed.slice(0, 25).map(f => {
+    const id = f.ticker + f.t, fresh = !seenWire.has(id); seenWire.add(id);
+    return `<li class="${fresh && state.booted ? 'new' : ''}">
+      <a href="${kalshiUrl(f.series)}" target="_blank" rel="noopener">${esc(label(f))}</a>
+      <div class="meta">${prob(f.from)} → <b>${prob(f.to)}</b> (${pts(f.d)})${f.assets.length ? ' · ' + f.assets.join(', ') : ''} · ${ago(f.t)}</div></li>`;
+  }).join('') || '<li class="empty">No large moves yet.</li>';
+
+  const best = new Map();
+  for (const a of state.book) for (const r of a.movers) {
+    const cur = best.get(r.event);
+    if (!cur || r.score > cur.score) best.set(r.event, { ...r, syms: new Set([...(cur ? cur.syms : []), a.sym]) });
+    else cur.syms.add(a.sym);
+  }
+  const top = [...best.values()].sort((a, b) => b.score - a.score).slice(0, 15);
+  $('#movers').innerHTML = top.map(r => `<li>
+      <a href="${kalshiUrl(r.series)}" target="_blank" rel="noopener">${esc(label(r))}</a>
+      <div class="meta"><b>${prob(r.p)}</b> · 5m ${pts(r.d5)} · 1h ${pts(r.d60)} · ${[...r.syms].join(', ')}</div></li>`).join('')
+    || '<li class="empty">Collecting price history…</li>';
+}
+
+// ─── live stream ──────────────────────────────────────────────
+function renderStatus() {
+  if (!state) return;
+  const live = Date.now() - state.t < 15000;
+  $('#status').textContent = `${live ? 'Live' : 'Reconnecting'} · updated ${ago(state.t)} · ${state.markets.toLocaleString()} markets, refreshing every ${(state.pollMs / 1000).toFixed(1)}s${state.booted ? '' : ' · starting up'}`;
+}
+function connect() {
+  const es = new EventSource('/api/stream');
+  es.onmessage = e => {
+    state = JSON.parse(e.data);
+    if (!selected || !state.book.find(a => a.sym === selected)) selected = state.book[0] && state.book[0].sym;
+    renderStatus(); renderWatch(); renderFeeds(); loadDetail();
+  };
+}
+setInterval(renderStatus, 1000);
+
+// ─── adding symbols ───────────────────────────────────────────
 async function post(b) { const r = await fetch('/api/book', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }); return r.json(); }
-function toast(msg) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 3500); }
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 3500); }
 let universe = [];
 async function loadUniverse() {
   universe = await (await fetch('/api/universe')).json();
-  $('#universe').innerHTML = universe.map(u => `<option value="${u.sym}">${esc(u.name)} · ${u.cls}</option>`).join('');
+  $('#universe').innerHTML = universe.map(u => `<option value="${u.sym}">${esc(u.name)} (${u.cls})</option>`).join('');
 }
 $('#addForm').onsubmit = async e => {
   e.preventDefault();
   const sym = $('#addSym').value.trim().toUpperCase(); if (!sym) return;
-  if (!universe.find(u => u.sym === sym)) { $('#cSym').textContent = sym; $('#cName').value = ''; $('#customDlg').classList.remove('hidden'); $('#cName').focus(); return; }
+  if (!universe.find(u => u.sym === sym)) { $('#cSym').textContent = sym; $('#cName').value = ''; $('#customDlg').showModal(); return; }
   const r = await post({ sym }); $('#addSym').value = '';
-  toast(r.ok ? `Added ${sym}: scanning ${r.series} series…` : r.error);
+  toast(r.ok ? `Added ${sym}. Scanning ${r.series} series.` : r.error);
 };
-$('#cCancel').onclick = () => $('#customDlg').classList.add('hidden');
+$('#cCancel').onclick = () => $('#customDlg').close();
 $('#customForm').onsubmit = async e => {
   e.preventDefault();
   const sym = $('#cSym').textContent;
   const r = await post({ sym, name: $('#cName').value, kw: $('#cKw').value || undefined, sector: $('#cSector').value, proxy: $('#cProxy').value.toUpperCase() });
-  $('#customDlg').classList.add('hidden'); $('#addSym').value = '';
-  toast(r.ok ? `Tracking ${sym} via ${r.series} series` : r.error);
+  $('#customDlg').close(); $('#addSym').value = '';
+  toast(r.ok ? `Tracking ${sym} through ${r.series} series.` : r.error);
 };
 $('#cSector').innerHTML = ['index', 'bigtech', 'semis', 'software', 'banks', 'payments', 'pharma', 'energy', 'metals', 'retail', 'staples', 'autos', 'media', 'telecom', 'defense', 'industrial', 'housing', 'utilities', 'crypto', 'intl', 'fx'].map(s => `<option>${s}</option>`).join('');
 
-// ─── live stream ──────────────────────────────────────────────
-function connect() {
-  const es = new EventSource('/api/stream');
-  es.onmessage = e => { state = JSON.parse(e.data); render(); };
-  es.onerror = () => { $('#live').classList.remove('on'); };
-}
-loadUniverse(); connect();
-setInterval(() => { if (state) $('#live').classList.toggle('on', Date.now() - state.t < 10000); }, 2000);
+loadUniverse();
+connect();

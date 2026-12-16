@@ -217,7 +217,7 @@ function assetDef(sym, perp, custom) {
   const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const kw = m.kw || (custom && custom.kw ? new RegExp(custom.kw, 'i') : new RegExp(`\\b${esc(name)}\\b|\\b${esc(sym)}\\b`));
   const tk = m.tk || (sym.length >= 4 ? new RegExp(`^(KX)?${esc(sym)}`) : null);
-  const cls = perp ? perp.asset_class : (custom && custom.cls) || 'Equities';
+  const cls = perp ? (perp.cls || perp.asset_class) : (custom && custom.cls) || 'Equities';
   const sector = m.sector || (custom && custom.sector) || ({ Crypto: 'crypto', Metals: 'metals', Energy: 'energy', FX: 'fx', Indices: 'index' }[cls] || 'index');
   return { sym, name, kw, tk, cls, sector, ladderRef: m.ladderRef, calib: m.calib };
 }
