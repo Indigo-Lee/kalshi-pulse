@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kalshi Pulse</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><span class="dot" id="live"></span>KALSHI&nbsp;PULSE</div>
+  <div class="status" id="status">connecting…</div>
+  <form id="addForm" autocomplete="off">
+    <input id="addSym" list="universe" placeholder="Add asset: AAPL, ETH, WTI…" spellcheck="false">
+    <datalist id="universe"></datalist>
+    <button>Add</button>
+  </form>
+</header>
+
+<main>
+  <section id="assets" class="assets"></section>
+  <aside>
+    <div class="panel">
+      <h2>Wire <small>moves ≥ <span id="alertPts">4</span> pts in 1 min</small></h2>
+      <div id="wire" class="wire"><div class="empty">Waiting for the first big move…</div></div>
+    </div>
+    <div class="panel">
+      <h2>Top movers <small>across your book</small></h2>
+      <div id="movers"></div>
+    </div>
+  </aside>
+</main>
+
+<div id="drawer" class="drawer hidden">
+  <div class="drawer-head">
+    <div><b id="dTitle"></b> <span id="dSub" class="muted"></span></div>
+    <div>
+      <select id="dSort">
+        <option value="score">Sort: biggest movers</option>
+        <option value="rho">Sort: correlation |ρ|</option>
+        <option value="vol">Sort: 24h volume</option>
+        <option value="close">Sort: expiring soonest</option>
+      </select>
+      <select id="dTier">
+        <option value="">All links</option>
+        <option value="direct">Direct</option>
+        <option value="sector">Sector</option>
+        <option value="macro">Macro</option>
+      </select>
+      <button id="dRemove" class="ghost">Remove from book</button>
+      <button id="dClose" class="ghost">✕</button>
+    </div>
+  </div>
+  <div id="dBody" class="drawer-body"></div>
+</div>
+
+<div id="customDlg" class="modal hidden">
+  <form id="customForm" class="card">
+    <h3>Track <span id="cSym"></span> through events</h3>
+    <p class="muted">Kalshi has no perp for this symbol, so its price is proxied by an index perp and it's tracked through events that mention it.</p>
+    <label>Name used in event titles <input id="cName" required placeholder="e.g. Ford"></label>
+    <label>Extra keywords (regex, optional) <input id="cKw" placeholder="e.g. Ford|F-150|UAW"></label>
+    <label>Sector
+      <select id="cSector"></select>
+    </label>
+    <label>Price proxy <input id="cProxy" value="US500" list="universe"></label>
+    <div class="row"><button>Track it</button><button type="button" class="ghost" id="cCancel">Cancel</button></div>
+  </form>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

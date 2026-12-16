@@ -1,0 +1,4 @@
+node_modules/
+book.json
+.DS_Store
+*.log
