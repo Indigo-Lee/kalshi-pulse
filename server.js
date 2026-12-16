@@ -126,7 +126,7 @@ const seriesSeen = new Map(); // series ticker → {at, tickers:Set, empty}
 const book = new Map();       // sym → asset {def, links: Map(series → {tier, rel}), pulse, pulseTicks}
 const feed = [];              // recent big moves (headline replacements)
 const needCandles = new Set();
-let lastTick = 0, tickMs = 0, booted = false, effPoll = POLL_MS, lastBatch = 0;
+let lastTick = 0, tickMs = 0, booted = false, bootAt = Date.now(), effPoll = POLL_MS, lastBatch = 0;
 
 function loadBook() {
   try { return JSON.parse(fs.readFileSync(BOOK_FILE, 'utf8')); } catch { return { syms: DEFAULT_BOOK, custom: {} }; }
@@ -476,13 +476,16 @@ function computePulses() {
       const liq = ms.reduce((s, m) => s + m.vol24, 0);
       // Ladder must be about the price: implied median within reach of spot.
       if (spot && L.median && Math.abs(spot / L.median - 1) > 0.5) continue;
-      let pUp = spot ? L.surv(spot) : null;
+      let pUp = spot && !a.def.noRise ? L.surv(spot) : null;
       if (h === '15m' && L.n === 1) pUp = ms[0].prob; // "up vs. window open" market: show as-is
       // Withhold P↑ when the perp and the ladder clearly track different references
       // (futures basis, index scale) or when the ladder has barely traded.
       const tol = ['15m', '1h', 'day', 'week'].includes(h) ? 0.04 : 0.15;
       if (pUp != null && L.median && Math.abs(spot / L.median - 1) > tol) pUp = null;
-      if (pUp != null && L.n > 1 && liq < 100) pUp = null;
+      // Thin ladder: needs either real 24h volume or at least 3 strikes with live two-sided quotes
+      // (a brand-new hourly ladder has no volume yet but is actively quoted).
+      const quoted = ms.filter(m => m.bid > 0 && m.ask > 0 && m.ask < 1).length;
+      if (pUp != null && L.n > 1 && liq < 100 && quoted < 3) pUp = null;
       const cand = { h, event: ev, series: ms[0].series, close, median: L.median, pUp, n: L.n, liq };
       const cur = byH[h];
       if (!cur || (cand.pUp != null) > (cur.pUp != null) || ((cand.pUp != null) === (cur.pUp != null) && cand.close < cur.close)) byH[h] = cand;
@@ -545,7 +548,7 @@ function assetSnapshot(sym, limit = 30) {
   rows.sort((x, y) => y.score - x.score);
   const corr = rows.filter(r => r.rho != null && r.n >= 30 && r.tier !== 'direct').sort((x, y) => Math.abs(y.rho) - Math.abs(x.rho)).slice(0, 8);
   return {
-    sym, name: a.def.name, cls: a.def.cls, sector: a.def.sector, priceSym: a.def.priceSym, proxy: a.def.priceSym !== sym,
+    sym, name: a.def.name, cls: a.def.cls, noRise: a.def.noRise, sector: a.def.sector, priceSym: a.def.priceSym, proxy: a.def.priceSym !== sym,
     spot: p ? p.spot : null, open: p ? p.open : null,
     chg: p ? { m1: pct(p, 60e3), m15: pct(p, 15 * 60e3), h1: pct(p, 3600e3) } : null,
     ladderSpot: a.def.ladderRef ? a.ladderSpot : null, ladderRef: a.def.ladderRef && a.ladderMult ? a.def.ladderRef : null,
@@ -565,7 +568,7 @@ function pct(p, ms) {
 }
 function snapshot() {
   return {
-    t: now(), tickMs, pollMs: effPoll, polled: lastBatch, auth: creds ? creds.tier : null, keyError, markets: markets.size, reqs: reqCount, errs: errCount, booted,
+    t: now(), tickMs, pollMs: effPoll, polled: lastBatch, auth: creds ? creds.tier : null, keyError, warming: now() - bootAt < 4 * 60e3, markets: markets.size, reqs: reqCount, errs: errCount, booted,
     book: [...book.keys()].map(s => assetSnapshot(s, 25)).filter(Boolean),
     feed: feed.slice(0, 60),
   };

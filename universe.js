@@ -19,7 +19,9 @@ const META = {
   // ── Energy ───────────────────────────────────────────────────────────
   WTI:    { name: 'WTI crude',   kw: /\bWTI\b|crude oil|\boil price|price of oil/i, tk: /^(KX)?(WTI|OIL)/, sector: 'energy' },
   BRENT:  { name: 'Brent crude', kw: /\bbrent\b/i, tk: /^(KX)?BRENT/, sector: 'energy' },
-  HHGAS:  { name: 'Natural gas (Henry Hub)', kw: /natural gas|henry hub/i, tk: /^(KX)?(NATGAS|NGAS)/, sector: 'energy' },
+  // The perp is a front-month future; Kalshi's gas ladders settle on a different reference,
+  // so comparing the two gives a fake rise probability. Show the ladder, not P(up).
+  HHGAS:  { name: 'Natural gas (Henry Hub)', kw: /natural gas|henry hub/i, tk: /^(KX)?(NATGAS|NGAS)/, sector: 'energy', noRise: true },
   TTF:    { name: 'Dutch TTF gas', kw: /\bTTF\b|european gas/i, sector: 'energy' },
   RBOB:   { name: 'RBOB gasoline', kw: /gasoline|gas price|\bAAA\b/i, tk: /^(KX)?(AAAGAS|GAS)/, sector: 'energy' },
   DIESEL: { name: 'Diesel', kw: /\bdiesel\b/i, sector: 'energy' },
@@ -219,7 +221,7 @@ function assetDef(sym, perp, custom) {
   const tk = m.tk || (sym.length >= 4 ? new RegExp(`^(KX)?${esc(sym)}`) : null);
   const cls = perp ? (perp.cls || perp.asset_class) : (custom && custom.cls) || 'Equities';
   const sector = m.sector || (custom && custom.sector) || ({ Crypto: 'crypto', Metals: 'metals', Energy: 'energy', FX: 'fx', Indices: 'index' }[cls] || 'index');
-  return { sym, name, kw, tk, cls, sector, ladderRef: m.ladderRef, calib: m.calib };
+  return { sym, name, kw, tk, cls, sector, ladderRef: m.ladderRef, calib: m.calib, noRise: !!m.noRise };
 }
 
 module.exports = { META, SECTORS, MACRO, CATS, JUNK, symFromPerp, assetDef };

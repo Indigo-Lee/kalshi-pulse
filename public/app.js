@@ -53,34 +53,33 @@ const hz = (a, h) => (a.horizons || []).find(x => x.h === h);
 // ─── watchlist ────────────────────────────────────────────────
 function renderWatch() {
   const head = `<thead>
-    <tr class="groups"><th></th><th></th><th colspan="2" class="span">PRICE CHANGE</th>
-      <th colspan="4" class="span">CHANCE PRICE MOVES UP</th><th></th><th></th><th></th></tr>
+    <tr class="groups"><th></th><th></th><th colspan="2" class="span">PRICE CHANGE</th><th colspan="2"></th><th></th><th></th><th></th></tr>
     <tr>
     <th>ASSET</th><th>LAST PRICE</th>
     <th title="Price change over the last 15 minutes">15 MIN</th><th title="Price change over the last hour">1 HR</th>
-    <th title="Chance the price is higher than now at Kalshi's next hourly settlement">1 HR</th>
-    <th title="Chance the price is higher than now at Kalshi's next daily settlement">1 DAY</th>
-    <th title="Chance the price is higher than now at Kalshi's next weekly settlement">1 WK</th>
-    <th title="Chance the price is higher than now at Kalshi's month-end settlement">1 MO</th>
-    <th title="The middle of Kalshi's price markets for the next daily settlement">EXPECTED CLOSE</th>
+    <th title="Kalshi-implied chance the price settles higher than it is now, using the nearest settlement Kalshi has price markets for. The full hour / day / week / month breakdown is in the asset's detail below.">PRICE RISE PROBABILITY</th>
+    <th title="When that settlement happens">SETTLES IN</th>
+    <th title="The middle of Kalshi's price markets for that settlement">EXPECTED PRICE</th>
     <th title="Open Kalshi markets linked to this asset">MARKETS</th><th>3-HOUR CHART</th></tr></thead>`;
   const groups = new Map(GROUPS.map(([k]) => [k, []]));
   for (const a of state.book) (groups.get(a.cls) || groups.get('Equities')).push(a);
   let body = '';
   for (const [cls, title] of GROUPS) {
     const rows = groups.get(cls); if (!rows.length) continue;
-    body += `<tr class="group"><td colspan="11">${title}</td></tr>`;
+    body += `<tr class="group"><td colspan="9">${title}</td></tr>`;
     for (const a of rows) {
-      const p = h => { const x = hz(a, h); return x && x.pUp != null ? prob(x.pUp) : '<span class="muted">–</span>'; };
-      const day = hz(a, 'day');
+      // nearest settlement with a usable probability: day first, then hour, week, month
+      const pick = ['day', '1h', 'week', 'month'].map(h => hz(a, h)).find(x => x && x.pUp != null);
       const last = a.ladderSpot && a.ladderRef ? a.ladderSpot : a.spot;
       body += `<tr class="asset${a.sym === selected ? ' selected' : ''}" data-sym="${a.sym}">
         <td><span class="sym">${a.sym}</span><span class="name">${esc(a.name)}</span></td>
         <td class="num">${price(last)}${a.open === false ? ' <span class="muted" title="Perpetual market closed">(closed)</span>' : ''}</td>
         <td class="num">${pct(a.chg && a.chg.m15)}</td>
         <td class="num">${pct(a.chg && a.chg.h1)}</td>
-        <td class="num">${p('1h')}</td><td class="num">${p('day')}</td><td class="num">${p('week')}</td><td class="num">${p('month')}</td>
-        <td class="num">${day && day.median ? price(day.median) : '<span class="muted">–</span>'}</td>
+        ${pick ? `<td class="num rise">${prob(pick.pUp)}</td>
+        <td class="num muted">${until(pick.close)}</td>
+        <td class="num">${pick.median ? price(pick.median) : '<span class="muted">–</span>'}</td>`
+        : `<td colspan="3" class="none">${a.noRise ? "Kalshi's gas markets track a different price than this contract" : state.warming ? 'Finding price markets…' : 'No Kalshi price markets for this asset'}</td>`}
         <td class="num">${a.count.toLocaleString()}</td>
         <td>${spark(a.priceSpark)}</td></tr>`;
     }

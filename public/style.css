@@ -135,3 +135,5 @@ table.watch thead th small { display: block; font-weight: 400; color: var(--fain
 /* official-looking column headers */
 table th { text-transform: uppercase; letter-spacing: .06em; font-size: 11px; font-weight: 600; color: #57606a; }
 table.watch thead tr.groups th.span { letter-spacing: .08em; color: var(--text); }
+td.rise { font-weight: 600; }
+td.none { color: var(--faint); font-size: 12px; text-align: center; }
