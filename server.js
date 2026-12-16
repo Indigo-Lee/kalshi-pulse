@@ -2,6 +2,7 @@
 // Zero dependencies. Node 18+.   node server.js   →  http://localhost:8787
 
 const http = require('http');
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const U = require('./universe');
@@ -9,8 +10,20 @@ const U = require('./universe');
 const API = process.env.KALSHI_API || 'https://api.elections.kalshi.com/trade-api/v2';
 const PORT = +process.env.PORT || 8790;
 const HOST = process.env.HOST || '127.0.0.1';
-const POLL_MS = +process.env.POLL_MS || 2000;       // price refresh
-const RPS = +process.env.RPS || 8;                  // stay under Kalshi's basic read limit
+const PUBLIC_POLL_MS = +process.env.POLL_MS || 2000; // price refresh without a key
+const PUBLIC_RPS = +process.env.RPS || 8;              // stay well under Kalshi's anonymous limit
+let POLL_MS = PUBLIC_POLL_MS, RPS = PUBLIC_RPS;
+const CRED_FILE = path.join(__dirname, 'credentials.json');
+const ALLOW_REMOTE_KEY = process.env.ALLOW_REMOTE_KEY === '1';
+// Kalshi read budgets per tier (requests/s at the default 10-token cost), and the
+// refresh interval we aim for on each. We use 80% of the budget to leave headroom.
+const TIERS = {
+  basic:    { rps: 20,  poll: 1000 },
+  advanced: { rps: 30,  poll: 750 },
+  expert:   { rps: 60,  poll: 500 },
+  premier:  { rps: 120, poll: 500 },
+  prime:    { rps: 480, poll: 250 },
+};
 const ALERT_PTS = +process.env.ALERT_PTS || 4;      // 1-min move (prob points) that becomes a feed alert
 const BOOK_FILE = path.join(__dirname, 'book.json');
 const DEFAULT_BOOK = ['GOLD', 'SILVER', 'COPPER', 'PLATINUM', 'WTI', 'HHGAS', 'BTC', 'ETH', 'XRP', 'SOL', 'US500', 'USTECH100', 'US2000', 'NVDA'];
@@ -39,7 +52,11 @@ function kalshi(p, prio = 1, tries = 3) {
     queues[prio].push(async () => {
       reqCount++;
       try {
-        const r = await fetch(API + p, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(15000) });
+        const r = await fetch(API + p, { headers: authHeaders('GET', p), signal: AbortSignal.timeout(15000) });
+        if (r.status === 401 && creds) {   // key revoked or wrong: fall back to the public API
+          keyError = 'Kalshi rejected the API key. Running on the public API.'; useKey(null);
+          return resolve(kalshi(p, prio, tries));
+        }
         if (r.status === 429) {          // back off and retry without burning a try
           pausedUntil = now() + 1200; tokens = 0;
           return resolve(kalshi(p, prio, tries));
@@ -55,6 +72,51 @@ function kalshi(p, prio = 1, tries = 3) {
     drain();
   });
 }
+
+// ─── Optional user API key (RSA-PSS signed requests) ──────────────────────
+// The key never leaves this server: it is kept in memory and in credentials.json
+// (git-ignored, mode 600), and is never sent back to the browser.
+let creds = null, keyError = null;
+function sign(c, method, p) {
+  const ts = String(Date.now());
+  const pathOnly = new URL(API + p).pathname;          // Kalshi signs path without the query string
+  const sig = crypto.sign('sha256', Buffer.from(ts + method + pathOnly), {
+    key: c.key, padding: crypto.constants.RSA_PKCS1_PSS_PADDING, saltLength: crypto.constants.RSA_PSS_SALTLEN_DIGEST,
+  }).toString('base64');
+  return { 'KALSHI-ACCESS-KEY': c.keyId, 'KALSHI-ACCESS-TIMESTAMP': ts, 'KALSHI-ACCESS-SIGNATURE': sig };
+}
+function authHeaders(method, p) {
+  return creds ? { accept: 'application/json', ...sign(creds, method, p) } : { accept: 'application/json' };
+}
+function useKey(c) {
+  creds = c;
+  const t = c && TIERS[c.tier];
+  RPS = t ? Math.floor(t.rps * 0.8) : PUBLIC_RPS;
+  POLL_MS = t ? Math.min(PUBLIC_POLL_MS, t.poll) : PUBLIC_POLL_MS;
+  tokens = Math.min(tokens, RPS);
+  if (c) keyError = null;
+  log(c ? `API key active (${c.tier}): ${RPS} req/s, refresh every ${POLL_MS} ms` : `public API: ${RPS} req/s, refresh every ${POLL_MS} ms`);
+}
+// Validate a key against Kalshi and read its tier from GET /account/limits.
+async function checkKey(keyId, pem) {
+  let key;
+  try { key = crypto.createPrivateKey(pem); } catch { throw new Error('That private key could not be read. Paste the full PEM file, including the BEGIN/END lines.'); }
+  const c = { keyId, key };
+  const p = '/account/limits';
+  const r = await fetch(API + p, { headers: { accept: 'application/json', ...sign(c, 'GET', p) }, signal: AbortSignal.timeout(10000) });
+  if (r.status === 401) throw new Error('Kalshi did not accept this key. Check the key ID and that the private key belongs to it.');
+  if (!r.ok) throw new Error(`Kalshi returned ${r.status} while checking the key.`);
+  const body = JSON.stringify(await r.json()).toLowerCase();
+  const tier = ['prime', 'premier', 'expert', 'advanced', 'basic'].find(t => body.includes(`"${t}"`)) || 'basic';
+  return { keyId, key, tier };
+}
+function loadCreds() {
+  try {
+    const c = JSON.parse(fs.readFileSync(CRED_FILE, 'utf8'));
+    useKey({ keyId: c.keyId, key: crypto.createPrivateKey(c.pem), tier: TIERS[c.tier] ? c.tier : 'basic' });
+  } catch (e) { if (e.code !== 'ENOENT') log('credentials.json unreadable, using public API'); }
+}
+const isLocal = req => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
 
 // ─── State ────────────────────────────────────────────────────────────────
 const series = new Map();     // ticker → {ticker,title,category,frequency}
@@ -492,7 +554,7 @@ function assetSnapshot(sym, limit = 30) {
 function pct(p, ms) { const d = delta(p, ms); const cur = p.spot; return d == null || !cur ? null : d / (cur - d); }
 function snapshot() {
   return {
-    t: now(), tickMs, pollMs: effPoll, polled: lastBatch, markets: markets.size, reqs: reqCount, errs: errCount, booted,
+    t: now(), tickMs, pollMs: effPoll, polled: lastBatch, auth: creds ? creds.tier : null, keyError, markets: markets.size, reqs: reqCount, errs: errCount, booted,
     book: [...book.keys()].map(s => assetSnapshot(s, 25)).filter(Boolean),
     feed: feed.slice(0, 60),
   };
@@ -518,6 +580,22 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (url.pathname === '/api/state') return json(res, 200, snapshot());
+  if (url.pathname === '/api/key') {
+    if (req.method === 'GET') return json(res, 200, { active: !!creds, tier: creds ? creds.tier : null, keyId: creds ? creds.keyId.slice(0, 4) + '…' + creds.keyId.slice(-4) : null, rps: RPS, pollMs: POLL_MS, canEdit: isLocal(req) || ALLOW_REMOTE_KEY, error: keyError });
+    if (req.method !== 'POST') return json(res, 405, { error: 'method' });
+    if (!isLocal(req) && !ALLOW_REMOTE_KEY) return json(res, 403, { error: 'Keys can only be changed from the machine running the server (set ALLOW_REMOTE_KEY=1 to override).' });
+    const b = await body(req);
+    if (b.remove) { try { fs.unlinkSync(CRED_FILE); } catch {} useKey(null); return json(res, 200, { ok: true, active: false }); }
+    const keyId = String(b.keyId || '').trim(), pem = String(b.pem || '').trim();
+    if (!/^[0-9a-f-]{20,64}$/i.test(keyId)) return json(res, 400, { error: 'The key ID should look like a UUID, e.g. a1b2c3d4-….' });
+    if (!pem.includes('PRIVATE KEY')) return json(res, 400, { error: 'Paste the private key file that Kalshi gave you when you created the key.' });
+    try {
+      const c = await checkKey(keyId, pem);
+      fs.writeFileSync(CRED_FILE, JSON.stringify({ keyId, pem, tier: c.tier }), { mode: 0o600 });
+      useKey(c);
+      return json(res, 200, { ok: true, active: true, tier: c.tier, rps: RPS, pollMs: POLL_MS });
+    } catch (e) { return json(res, 400, { error: e.message }); }
+  }
   if (url.pathname === '/api/universe') {
     return json(res, 200, [...perps.values()].map(p => ({ sym: p.sym, name: (U.META[p.sym] || {}).name || p.title, cls: p.cls, spot: p.spot, inBook: book.has(p.sym) })).sort((a, b) => a.cls.localeCompare(b.cls) || a.sym.localeCompare(b.sym)));
   }
@@ -555,6 +633,7 @@ const server = http.createServer(async (req, res) => {
 
 // ─── Boot ─────────────────────────────────────────────────────────────────
 async function boot() {
+  loadCreds();
   server.listen(PORT, HOST, () => log(`Kalshi Pulse → http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`));
   await Promise.all([loadSeries(), loadPerps()]);
   log(`perps: ${perps.size}`);

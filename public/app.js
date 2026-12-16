@@ -197,7 +197,8 @@ function renderFeeds() {
 function renderStatus() {
   if (!state) return;
   const live = Date.now() - state.t < 15000;
-  $('#status').textContent = `${live ? 'Live' : 'Reconnecting'} · updated ${ago(state.t)} · ${state.markets.toLocaleString()} markets, refreshing every ${(state.pollMs / 1000).toFixed(1)}s${state.booted ? '' : ' · starting up'}`;
+  $('#status').textContent = `${live ? 'Live' : 'Reconnecting'} · updated ${ago(state.t)} · ${state.markets.toLocaleString()} markets, refreshing every ${(state.pollMs / 1000).toFixed(1)}s · ${state.auth ? `your API key (${state.auth})` : 'public API'}${state.booted ? '' : ' · starting up'}`;
+  $('#keyBtn').textContent = state.auth ? 'API key' : 'Faster updates';
 }
 function connect() {
   const es = new EventSource('/api/stream');
@@ -236,3 +237,38 @@ $('#cSector').innerHTML = ['index', 'bigtech', 'semis', 'software', 'banks', 'pa
 
 loadUniverse();
 connect();
+
+// ─── API key ──────────────────────────────────────────────────
+async function openKey() {
+  $('#keyMsg').textContent = ''; $('#keyMsg').className = 'note';
+  const k = await (await fetch('/api/key')).json();
+  $('#keyState').textContent = k.active
+    ? `Using key ${k.keyId} (${k.tier} tier): up to ${k.rps} requests/s, refreshing every ${(k.pollMs / 1000).toFixed(2)}s. Paste a new key to replace it.`
+    : (k.error || '');
+  $('#keyRemove').hidden = !k.active;
+  const locked = !k.canEdit;
+  ['#keyId', '#keyPem', '#keyFile', '#keySave'].forEach(s => $(s).disabled = locked);
+  if (locked) { $('#keyMsg').textContent = 'Keys can only be added from the computer running this server.'; }
+  $('#keyDlg').showModal();
+}
+$('#keyBtn').onclick = openKey;
+$('#keyCancel').onclick = () => $('#keyDlg').close();
+$('#keyFile').onchange = async e => { const f = e.target.files[0]; if (f) $('#keyPem').value = (await f.text()).trim(); };
+$('#keyForm').onsubmit = async e => {
+  e.preventDefault();
+  const msg = $('#keyMsg');
+  msg.className = 'note'; msg.textContent = 'Checking the key with Kalshi…'; $('#keySave').disabled = true;
+  try {
+    const r = await (await fetch('/api/key', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ keyId: $('#keyId').value, pem: $('#keyPem').value }) })).json();
+    if (r.ok) {
+      msg.className = 'note ok'; msg.textContent = `Key works (${r.tier} tier). Now refreshing every ${(r.pollMs / 1000).toFixed(2)}s.`;
+      $('#keyId').value = ''; $('#keyPem').value = ''; $('#keyFile').value = '';
+      $('#keyRemove').hidden = false;
+    } else { msg.className = 'note err'; msg.textContent = r.error; }
+  } catch { msg.className = 'note err'; msg.textContent = 'Could not reach the server.'; }
+  $('#keySave').disabled = false;
+};
+$('#keyRemove').onclick = async () => {
+  await fetch('/api/key', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ remove: true }) });
+  $('#keyDlg').close(); toast('API key removed. Back on the public API.');
+};

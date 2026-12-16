@@ -11,6 +11,7 @@
   <div class="wrap top-inner">
     <h1>Kalshi Pulse</h1>
     <p class="status" id="status">Connecting…</p>
+    <button type="button" class="secondary" id="keyBtn">Faster updates</button>
     <form id="addForm" autocomplete="off">
       <input id="addSym" list="universe" placeholder="Add a symbol (AAPL, ETH, WTI)" spellcheck="false" aria-label="Add a symbol">
       <datalist id="universe"></datalist>
@@ -47,7 +48,8 @@
 </main>
 
 <footer class="wrap foot">
-  Data from Kalshi's public REST API. Event markets, perpetual futures and 1-minute candles. Not investment advice.
+  Data from Kalshi's REST API: event markets, perpetual futures and 1-minute candles. Not investment advice.
+  New to Kalshi? <a href="https://kalshi.com/p/gift50" target="_blank" rel="noopener">Sign up with code gift50</a>.
 </footer>
 
 <dialog id="customDlg">
@@ -59,6 +61,28 @@
     <label>Sector<select id="cSector"></select></label>
     <label>Price proxy<input id="cProxy" value="US500" list="universe"></label>
     <div class="actions"><button type="button" class="secondary" id="cCancel">Cancel</button><button type="submit">Track</button></div>
+  </form>
+</dialog>
+
+<dialog id="keyDlg">
+  <form id="keyForm" method="dialog">
+    <h3>Insert your Kalshi API key for faster updates</h3>
+    <p class="note">Without a key, Kalshi Pulse uses Kalshi's public API and refreshes about every 2 seconds. With your own key it runs at your account's rate limit, down to 1 second on a Basic account and faster on higher tiers.</p>
+    <p class="signup">No Kalshi account yet? <a href="https://kalshi.com/p/gift50" target="_blank" rel="noopener">Sign up at kalshi.com/p/gift50</a> with code <b>gift50</b>, then create an API key in your Kalshi account settings.</p>
+    <div id="keyState" class="note"></div>
+    <label>API key ID<input id="keyId" placeholder="a1b2c3d4-e5f6-…" spellcheck="false" autocomplete="off"></label>
+    <label>Private key
+      <textarea id="keyPem" rows="6" placeholder="-----BEGIN RSA PRIVATE KEY-----&#10;…&#10;-----END RSA PRIVATE KEY-----" spellcheck="false"></textarea>
+    </label>
+    <label class="file">Or load the .key / .pem file <input type="file" id="keyFile" accept=".key,.pem,.txt"></label>
+    <p class="note small">Your key stays on the computer running this server (in credentials.json, which is never committed or sent to the browser). Kalshi Pulse only reads market data and never places orders.</p>
+    <p id="keyMsg" class="note"></p>
+    <div class="actions">
+      <button type="button" class="link" id="keyRemove" hidden>Remove key</button>
+      <span style="flex:1"></span>
+      <button type="button" class="secondary" id="keyCancel">Close</button>
+      <button type="submit" id="keySave">Save and test</button>
+    </div>
   </form>
 </dialog>
 

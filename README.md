@@ -45,14 +45,31 @@ Discovery re-scans short-dated series every 60 s, others every 5 min. Prices ref
 
 P↑ is withheld when the perp and the ladder clearly track different references (more than 4% apart within a week, 15% beyond, e.g. a front-month gas future vs. Kalshi's settlement price), when the ladder has traded fewer than 100 contracts in 24 h, or when range buckets cover less than 85% of the probability. S&P 500 and Nasdaq-100 ladders are compared against the SPY/QQQ perps, scaled by index ÷ ETF at the most recent Kalshi settlement. The 15-minute markets ask "up vs. the window's open", so they're shown but never drive Pulse.
 
+## Faster updates with your own API key
+
+Out of the box Kalshi Pulse uses Kalshi's public API and refreshes about every 2 seconds. To go faster, click **Faster updates** in the header and paste your own Kalshi API key ID and private key. Kalshi Pulse checks the key with `GET /account/limits`, reads your tier, and then signs every request (RSA-PSS, as Kalshi requires) so it runs at your account's read limit:
+
+| Kalshi tier | Read budget | Kalshi Pulse uses | Refresh |
+|---|---|---|---|
+| Basic | 20/s | 16/s | 1 s |
+| Advanced | 30/s | 24/s | 0.75 s |
+| Expert | 60/s | 48/s | 0.5 s |
+| Premier | 120/s | 96/s | 0.5 s |
+| Prime | 480/s | 384/s | 0.25 s |
+
+No Kalshi account? Sign up at [kalshi.com/p/gift50](https://kalshi.com/p/gift50) with code **gift50**, then create an API key in your account settings.
+
+The key is stored only on the machine running the server, in `credentials.json` (mode 600, git-ignored), and is never sent back to the browser. Kalshi Pulse only reads market data; it never places orders. Keys can only be added from the same machine (localhost) unless you start the server with `ALLOW_REMOTE_KEY=1`. If Kalshi ever rejects the key, the server drops back to the public API automatically.
+
 ## Config (env vars)
 
 | var | default | |
 |---|---|---|
 | `PORT` | 8790 | |
 | `HOST` | 127.0.0.1 | set `0.0.0.0` on a server (put auth/a firewall in front) |
-| `POLL_MS` | 2000 | price refresh interval |
-| `RPS` | 8 | max Kalshi requests/second. Raise it if your account tier allows more. |
+| `POLL_MS` | 2000 | price refresh interval without a key |
+| `RPS` | 8 | max Kalshi requests/second without a key |
+| `ALLOW_REMOTE_KEY` | off | set to `1` to allow adding an API key from a non-localhost browser |
 | `ALERT_PTS` | 4 | 1-minute move that hits the Wire |
 | `KALSHI_API` | `https://api.elections.kalshi.com/trade-api/v2` | |
 
@@ -64,6 +81,8 @@ Your book is saved to `book.json`.
 - `GET /api/state`: the same snapshot, once
 - `GET /api/asset/:sym`: every linked market for one asset
 - `GET /api/universe`: all perp symbols
+- `GET /api/key`: whether a key is active, and its tier (never the key itself)
+- `POST /api/key` `{keyId, pem}` | `{remove:true}`: add or remove your key (localhost only)
 - `POST /api/book` `{sym}` | `{sym, name, kw?, proxy?, sector?}` | `{sym, remove:true}`
 
 ## Deploying (EC2)

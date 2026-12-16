@@ -110,3 +110,16 @@ dialog form { display: flex; flex-direction: column; gap: 12px; }
 dialog label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
 .actions { display: flex; justify-content: flex-end; gap: 8px; }
 .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #1d2125; color: #fff; padding: 8px 14px; border-radius: 4px; font-size: 13px; z-index: 20; }
+
+/* API key dialog */
+#keyDlg { width: 520px; }
+textarea { font: 12px var(--num); color: var(--text); border: 1px solid #cfd4d9; border-radius: 4px; padding: 8px 9px; resize: vertical; }
+textarea:focus { outline: 2px solid rgba(31, 95, 191, .25); border-color: var(--accent); }
+.signup { font-size: 13px; margin: 0; padding: 10px 12px; background: var(--row); border: 1px solid var(--border); border-radius: 4px; }
+label.file { flex-direction: row; align-items: center; gap: 10px; }
+label.file input { border: 0; padding: 0; }
+.note.small { font-size: 12px; margin: 0; }
+#keyMsg:empty, #keyState:empty { display: none; }
+#keyMsg.err { color: var(--down); }
+#keyMsg.ok { color: var(--up); }
+.foot a { color: var(--muted); text-decoration: underline; }
