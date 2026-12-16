@@ -47,7 +47,7 @@ P↑ is withheld when the perp and the ladder clearly track different references
 
 ## Faster updates with your own API key
 
-Out of the box Kalshi Pulse uses Kalshi's public API and refreshes about every 2 seconds. To go faster, click **Faster updates** in the header and paste your own Kalshi API key ID and private key. Kalshi Pulse checks the key with `GET /account/limits`, reads your tier, and then signs every request (RSA-PSS, as Kalshi requires) so it runs at your account's read limit:
+Out of the box Kalshi Pulse uses Kalshi's public API and refreshes about every 2 seconds. To go faster, click **Use Kalshi for faster updates** in the header and paste your own Kalshi API key ID and private key. Kalshi Pulse checks the key with `GET /account/limits`, reads your tier, and then signs every request (RSA-PSS, as Kalshi requires) so it runs at your account's read limit:
 
 | Kalshi tier | Read budget | Kalshi Pulse uses | Refresh |
 |---|---|---|---|

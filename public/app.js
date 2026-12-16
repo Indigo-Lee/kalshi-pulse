@@ -223,8 +223,12 @@ function renderFeeds() {
 function renderStatus() {
   if (!state) return;
   const live = Date.now() - state.t < 15000;
-  $('#status').textContent = `${live ? 'Live' : 'Reconnecting'} · updated ${ago(state.t)} · ${state.markets.toLocaleString()} markets, refreshing every ${(state.pollMs / 1000).toFixed(1)}s · ${state.auth ? `your API key (${state.auth})` : 'public API'}${state.booted ? '' : ' · starting up'}`;
-  $('#keyBtn').textContent = state.auth ? 'API key' : 'Faster updates';
+  const tier = state.auth ? state.auth[0].toUpperCase() + state.auth.slice(1) : '';
+  $('#status').innerHTML = `<span class="dot ${live ? 'ok' : 'wait'}" title="${live ? `Updated ${ago(state.t)}` : 'Reconnecting…'}"></span>`
+    + `<span><b>${state.markets.toLocaleString()}</b> Kalshi markets · refreshing every <b>${(state.pollMs / 1000).toFixed(1)}s</b>${state.booted ? '' : ' · starting up'}</span>`
+    + `<span class="sep">|</span>`
+    + (state.auth ? `<span class="edition pro">Pro edition</span><span class="tier">${tier} tier</span>` : `<span class="edition">Public edition</span>`);
+  $('#keyBtn').textContent = state.auth ? 'API key' : 'Use Kalshi for faster updates';
 }
 function connect() {
   const es = new EventSource('/api/stream');
