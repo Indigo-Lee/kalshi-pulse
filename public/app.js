@@ -224,10 +224,11 @@ function renderStatus() {
   if (!state) return;
   const live = Date.now() - state.t < 15000;
   const tier = state.auth ? state.auth[0].toUpperCase() + state.auth.slice(1) : '';
-  $('#status').innerHTML = `<span class="dot ${live ? 'ok' : 'wait'}" title="${live ? `Updated ${ago(state.t)}` : 'Reconnecting…'}"></span>`
-    + `<span><b>${state.markets.toLocaleString()}</b> Kalshi markets · refreshing every <b>${(state.pollMs / 1000).toFixed(1)}s</b>${state.booted ? '' : ' · starting up'}</span>`
-    + `<span class="sep">|</span>`
-    + (state.auth ? `<span class="edition pro">Pro edition</span><span class="tier">${tier} tier</span>` : `<span class="edition">Public edition</span>`);
+  $('#status').innerHTML = `<b>${state.markets.toLocaleString()}</b> Kalshi markets · ${live ? `refreshing every <b>${(state.pollMs / 1000).toFixed(1)}s</b>` : 'reconnecting…'}${state.booted ? '' : ' · starting up'}`;
+  $('#status').title = `Updated ${ago(state.t)}`;
+  $('#mode').textContent = state.auth ? 'Pro mode' : 'Public mode';
+  $('#mode').classList.toggle('pro', !!state.auth);
+  $('#tier').textContent = state.auth ? `${tier} tier` : '';
   $('#keyBtn').textContent = state.auth ? 'API key' : 'Use Kalshi for faster updates';
 }
 function connect() {
@@ -282,6 +283,7 @@ async function openKey() {
   $('#keyDlg').showModal();
 }
 $('#keyBtn').onclick = openKey;
+$('#mode').onclick = openKey;
 $('#keyCancel').onclick = () => $('#keyDlg').close();
 $('#keyFile').onchange = async e => { const f = e.target.files[0]; if (f) $('#keyPem').value = (await f.text()).trim(); };
 $('#keyForm').onsubmit = async e => {

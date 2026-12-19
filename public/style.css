@@ -20,6 +20,9 @@ body {
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 h1 { font-size: 18px; font-weight: 600; margin: 0; }
+h1.brand { display: flex; align-items: baseline; gap: 5px; white-space: nowrap; }
+h1.brand .k { color: #00B67A; font-size: 24px; font-weight: 800; letter-spacing: -.02em; }
+h1.brand .p { color: var(--text); font-size: 16px; font-weight: 600; }
 h2 { font-size: 16px; font-weight: 600; margin: 0 0 4px; }
 h3 { font-size: 16px; margin: 0 0 6px; }
 .note { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
@@ -34,11 +37,8 @@ h3 { font-size: 16px; margin: 0 0 6px; }
 .status { color: var(--muted); font-size: 13px; margin: 0; flex: 1; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .status b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .status .sep { color: var(--border); margin: 0 6px; }
-.status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--up); margin-right: 4px; flex: none; }
-.status .dot.ok { animation: beat 2s ease-out infinite; }
-.status .dot.wait { background: #d4880f; }
-@keyframes beat { 0% { box-shadow: 0 0 0 0 rgba(17,128,74,.45); } 70% { box-shadow: 0 0 0 7px rgba(17,128,74,0); } 100% { box-shadow: 0 0 0 0 rgba(17,128,74,0); } }
-.status .edition { text-transform: uppercase; letter-spacing: .1em; font-size: 11px; font-weight: 700; color: var(--text); }
+.status .edition { text-transform: uppercase; letter-spacing: .1em; font-size: 11px; font-weight: 700; color: var(--text); background: none; border: 0; padding: 0; cursor: pointer; font-family: inherit; }
+.status .edition:hover { color: #00B67A; text-decoration: underline; }
 .status .edition.pro { color: var(--accent); }
 .status .tier { color: var(--muted); font-size: 12px; margin-left: 2px; }
 form#addForm { display: flex; gap: 8px; }
