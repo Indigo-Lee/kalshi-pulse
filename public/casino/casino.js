@@ -1,7 +1,15 @@
 // Kalshi Pulse · casino view. Same /api/stream data as the classic page, louder presentation.
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const H = { '1h': 'in the next hour', day: 'by the next close', week: 'this week', month: 'this month' };
+const GIFT = 'https://kalshi.com/p/gift50';
+// "in 14h 22m" style countdown to the settlement the odds are for
+function countdown(t) {
+  const s = Math.max(0, Math.round((t - Date.now()) / 1000));
+  if (s < 3600) return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
+  if (s < 172800) return `${Math.floor(s / 3600)}h ${String(Math.floor(s % 3600 / 60)).padStart(2, '0')}m`;
+  return `${Math.floor(s / 86400)}d ${Math.floor(s % 86400 / 3600)}h`;
+}
+const at = t => new Date(t).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
 const CLS = { Metals: 'Metal', Energy: 'Energy', Crypto: 'Crypto', Indices: 'Index', FX: 'Currency', Equities: 'Stock' };
 
 let state = null;
@@ -28,6 +36,35 @@ function ago(t) { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); re
 const kalshiUrl = series => `https://kalshi.com/markets/${String(series || '').toLowerCase()}`;
 const label = r => { const t = r.title || ''; return r.yes && !t.includes(r.yes) ? `${t} (${r.yes})` : t; };
 
+function smooth(pts) { // Catmull-Rom → cubic Bézier for a softer live line
+  if (pts.length < 3) return 'M' + pts.map(p => p.join(',')).join(' L');
+  let d = `M${pts[0][0]},${pts[0][1]}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+    d += ` C${p1[0] + (p2[0] - p0[0]) / 6},${p1[1] + (p2[1] - p0[1]) / 6} ${p2[0] - (p3[0] - p1[0]) / 6},${p2[1] - (p3[1] - p1[1]) / 6} ${p2[0]},${p2[1]}`;
+  }
+  return d;
+}
+function chart(box, vals, id, odds) {
+  vals = (vals || []).filter(v => v != null);
+  const c = box.querySelector('.chart'), end = box.querySelector('.end');
+  if (vals.length < 2) { c.innerHTML = ''; end.style.display = 'none'; return; }
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  const minSpan = odds ? .02 : Math.abs(hi) * .001;
+  if (hi - lo < minSpan) { const m = (hi + lo) / 2; lo = m - minSpan / 2; hi = m + minSpan / 2; }
+  const y = v => 4 + (1 - (v - lo) / (hi - lo)) * 34;
+  const pts = vals.map((v, i) => [(i / (vals.length - 1)) * 100, y(v)]);
+  const up = odds ? vals[vals.length - 1] >= .5 : vals[vals.length - 1] >= vals[0];
+  const col = up ? '#00dd94' : '#ff4d5e';
+  const line = smooth(pts);
+  const mid = odds && lo < .5 && hi > .5 ? `<line x1="0" x2="100" y1="${y(.5)}" y2="${y(.5)}" stroke="rgba(244,239,225,.25)" stroke-dasharray="2 2" vector-effect="non-scaling-stroke"/>` : '';
+  c.innerHTML = `<svg class="spark" viewBox="0 0 100 42" preserveAspectRatio="none">
+    <defs><linearGradient id="g${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".4"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
+    ${mid}<path d="${line} L100,42 L0,42 Z" fill="url(#g${id})"/>
+    <path d="${line}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke" style="filter:drop-shadow(0 0 5px ${col})"/></svg>
+    <span class="ctag">${odds ? 'odds, live' : 'price, 3h'}</span>`;
+  end.style.display = ''; end.style.top = `${(pts[pts.length - 1][1] / 42) * 100}%`; end.style.setProperty('--c', col);
+}
 function spark(vals, id) {
   vals = (vals || []).filter(v => v != null);
   if (vals.length < 2) return '<svg class="spark"></svg>';
@@ -59,7 +96,7 @@ function flash(el, dir) {
 function bump(el) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
 
 // ─── data shaping ─────────────────────────────────────────────
-const pickOf = a => a.lite ? null : ['day', '1h', 'week', 'month'].map(h => (a.horizons || []).find(x => x.h === h)).find(x => x && x.pUp != null);
+const pickOf = a => a.lite ? null : ['1h', 'day', 'week', 'month'].map(h => (a.horizons || []).find(x => x.h === h)).find(x => x && x.pUp != null);
 const lastPx = a => a.ladderSpot && a.ladderRef ? a.ladderSpot : a.spot;
 // How much action an asset has right now (0..1): recent price moves, recent odds moves, conviction.
 function heat(a, pk) {
@@ -74,13 +111,13 @@ const heatBars = h => `<span class="heat" title="Action level">${[0, 1, 2, 3, 4]
 function makeCard(sym) {
   const el = document.createElement('div');
   el.className = 'card';
-  el.innerHTML = `<span class="ribbon">HOT</span>
-    <div class="head"><span class="sym"></span><span class="nm"></span><span class="tag"></span></div>
+  el.innerHTML = `<div class="head"><span class="sym"></span><span class="nm"></span><span class="tag"></span></div>
     <div class="big"><span class="p"></span><span class="lbl"></span></div>
+    <div class="delta"></div>
     <div class="gauge"><i></i></div>
     <div class="row"><span class="px"></span><span class="chg"></span><span class="exp"></span></div>
-    <div class="sp"></div>
-    <a class="trade" target="_blank" rel="noopener">Trade on Kalshi ↗</a>`;
+    <div class="sp"><div class="chart"></div><span class="end"></span></div>`;
+  el.title = 'Get $50 free on Kalshi';
   el.dataset.sym = sym;
   return el;
 }
@@ -95,7 +132,15 @@ function updateCard(el, a, pk, h) {
   tween(pe, prev.p, p, pct1);
   const side = p > .505 ? 'bull' : p < .495 ? 'bear' : 'even';
   pe.className = `p ${side}`;
-  q('.lbl').innerHTML = `chance it rises<br><b>${H[pk.h] || ''}</b>${heatBars(h)}`;
+  q('.lbl').innerHTML = `chance it's above <b>${price(px)}</b><br>in <b class="cd" data-close="${pk.close}">${countdown(pk.close)}</b>${heatBars(h)}`;
+  q('.lbl').title = `Kalshi's markets settle ${at(pk.close)}`;
+  // odds move: "48.1% → 52.3%  ▲ 4.2 pts in 15m"
+  let d = pk.d15, span = '15m';
+  if (d == null && pk.first != null) { d = p - pk.first; const m = Math.max(1, Math.round((Date.now() - pk.since) / 60e3)); span = m >= 60 ? `${Math.round(m / 60)}h` : `${m}m`; }
+  const from = d == null ? null : p - d;
+  q('.delta').innerHTML = d == null ? '<span class="muted">tracking odds…</span>'
+    : Math.abs(d) < 0.0005 ? `<span class="muted">steady at ${pct1(p)} · ${span}</span>`
+    : `<span class="fromto">${pct1(from)} → <b>${pct1(p)}</b></span><span class="dp ${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d * 100).toFixed(1)} pts</span><span class="muted">${span}</span>`;
   const g = q('.gauge i');
   g.style.width = `${(p * 100).toFixed(1)}%`; g.className = side;
   const pxe = q('.px');
@@ -103,9 +148,11 @@ function updateCard(el, a, pk, h) {
   if (prev.px != null && px !== prev.px) flash(pxe, px - prev.px);
   q('.chg').innerHTML = chg(a.chg && a.chg.m15, '15m');
   q('.exp').innerHTML = pk.median ? `Expected <b>${price(pk.median)}</b>` : '';
-  const sp = a.priceSpark || [], sig = `${sp.length}:${sp[sp.length - 1]}`;
-  if (el._sig !== sig) { q('.sp').innerHTML = spark(sp, a.sym); el._sig = sig; }
-  q('.trade').href = kalshiUrl(pk.series);
+  // live odds chart (falls back to the price chart until enough odds history exists)
+  const ph = (pk.hist || []).map(x => x[1]);
+  const useOdds = ph.length >= 4, vals = useOdds ? ph : (a.priceSpark || []);
+  const sig = `${useOdds}:${vals.length}:${vals[vals.length - 1]}`;
+  if (el._sig !== sig) { chart(q('.sp'), vals, a.sym, useOdds); el._sig = sig; }
   if (prev.p != null && Math.abs(p - prev.p) >= .001) bump(el);
   last.set(a.sym, { px, p });
 }
@@ -238,7 +285,11 @@ async function openKey() {
   $('#keyDlg').showModal();
 }
 $('#mode').onclick = openKey;
-document.addEventListener('click', e => { if (e.target.closest('[data-key]')) openKey(); });
+document.addEventListener('click', e => {
+  if (e.target.closest('[data-key]')) return openKey();
+  if (e.target.closest('.card')) window.open(GIFT, '_blank', 'noopener');
+});
+setInterval(() => document.querySelectorAll('.cd[data-close]').forEach(el => { el.textContent = countdown(+el.dataset.close); }), 1000);
 $('#keyCancel').onclick = () => $('#keyDlg').close();
 $('#keyFile').onchange = async e => { const f = e.target.files[0]; if (f) $('#keyPem').value = (await f.text()).trim(); };
 $('#keyForm').onsubmit = async e => {

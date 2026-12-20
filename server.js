@@ -525,6 +525,22 @@ function computePulses() {
       if (!cur || (cand.pUp != null) > (cur.pUp != null) || ((cand.pUp != null) === (cur.pUp != null) && cand.close < cur.close)) byH[h] = cand;
     }
     a.horizons = HORIZONS.map(([h]) => byH[h]).filter(Boolean);
+    // Probability history per settlement event, so the UI can show "48% → 52%" and chart the odds live.
+    a.phist = a.phist || new Map();
+    for (const c of a.horizons) {
+      if (c.pUp == null) continue;
+      let hs = a.phist.get(c.event);
+      if (!hs) a.phist.set(c.event, hs = []);
+      const lastP = hs[hs.length - 1];
+      if (!lastP || lastP[1] !== c.pUp || t - lastP[0] > 20e3) hs.push([t, c.pUp]);
+      while (hs.length && hs[0][0] < t - 3 * 3600e3) hs.shift();
+      const ago = ms => { const v = valueAt(hs, t - ms); return v == null ? null : c.pUp - v; };
+      c.d15 = ago(15 * 60e3); c.d60 = ago(3600e3);
+      c.since = hs[0][0]; c.first = hs[0][1];
+      const step = Math.max(1, Math.ceil(hs.length / 90));
+      c.hist = hs.filter((x, i) => i % step === 0 || i === hs.length - 1).map(x => [Math.round((x[0] - t) / 1000), Math.round(x[1] * 1000) / 1000]);
+    }
+    for (const ev of a.phist.keys()) if (!a.horizons.some(c => c.event === ev)) a.phist.delete(ev);
     // Signed event tilt: liquidity- and relevance-weighted 1h move of markets whose
     // direction vs. the asset is known (from ρ once learned, else strike direction).
     let num_ = 0, den = 0;

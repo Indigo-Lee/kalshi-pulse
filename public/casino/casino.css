@@ -91,8 +91,8 @@ main { padding: 26px 40px 10px; max-width: 1600px; margin: 0 auto; }
 .card .exp { margin-left: auto; color: var(--muted); font-size: 12px; }
 .card .exp b { color: var(--ivory); font-weight: 600; }
 .card svg.spark { display: block; width: 100%; height: 46px; margin-top: 10px; overflow: visible; }
-.card .trade { position: absolute; right: 16px; bottom: 12px; font: 700 11px/1 var(--sans); letter-spacing: .08em; text-decoration: none; color: var(--gold-hi); opacity: 0; transition: opacity .2s; }
-.card:hover .trade { opacity: 1; }
+.card .trade-unused { position: absolute; right: 16px; bottom: 12px; font: 700 11px/1 var(--sans); letter-spacing: .08em; text-decoration: none; color: var(--gold-hi); opacity: 0; transition: opacity .2s; }
+.card:hover .trade-unused { opacity: 1; }
 .heat { display: inline-flex; gap: 3px; margin-left: 8px; vertical-align: middle; }
 .heat i { width: 5px; height: 12px; background: rgba(255,255,255,.1); transform: skewX(-12deg); }
 .heat i.on { background: linear-gradient(180deg, #ffd35a, #ff6b2c); box-shadow: 0 0 6px rgba(255,140,40,.7); }
@@ -188,3 +188,18 @@ dialog button:disabled { opacity: .5; cursor: default; }
 .gauge i.even { background: linear-gradient(90deg, rgba(212,175,55,.25), var(--gold)); box-shadow: 0 0 12px rgba(212,175,55,.45); }
 .card .chg, .card .exp, .card .px { white-space: nowrap; }
 .cards .card .exp { font-size: 11px; }
+
+/* odds delta under the big number */
+.card .delta { display: flex; align-items: baseline; gap: 10px; margin-top: 8px; font-size: 13px; font-variant-numeric: tabular-nums; min-height: 18px; }
+.card .delta .fromto { color: var(--muted); }
+.card .delta .fromto b { color: var(--ivory); }
+.card .delta .dp { font-weight: 700; }
+.hot .card .delta { font-size: 15px; }
+.card .lbl b.cd { font-variant-numeric: tabular-nums; color: var(--gold-hi); }
+.card { cursor: pointer; }
+/* live chart */
+.card .sp { position: relative; margin-top: 10px; }
+.card .sp svg.spark { margin-top: 0; }
+.card .sp .end { position: absolute; right: -4px; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: var(--c, #00dd94); box-shadow: 0 0 0 0 var(--c); animation: ping 1.6s ease-out infinite; }
+@keyframes ping { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--c) 70%, transparent); } 100% { box-shadow: 0 0 0 10px transparent; } }
+.card .sp .ctag { position: absolute; left: 0; top: -2px; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); opacity: .7; }
