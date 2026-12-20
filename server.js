@@ -260,7 +260,7 @@ async function loadPerps(prio = 0) {
     const cs = +m.contract_size || 1, bid = num(m.bid), ask = num(m.ask), last = num(m.price);
     const px = bid > 0 && ask > 0 ? (bid + ask) / 2 : last;
     Object.assign(p, { title: m.title, cls: m.asset_class, cs, open: m.schedule ? m.schedule.is_open : true, oi: num(m.open_interest_notional_value_dollars), vol24: num(m.volume_24h_notional_value_dollars) });
-    if (px > 0) { p.spot = px / cs; pushTick(p, t, p.spot); }
+    if (px > 0) { p.spot = px / cs; if (p.open) pushTick(p, t, p.spot); } // while closed, keep the last session's history instead of a flat line
   }
 }
 
@@ -368,8 +368,12 @@ async function backfill(allPerps = false) {
     if (!p || p.backfilled) continue;
     p.backfilled = true;
     try {
-      const d = await kalshi(`/margin/markets/${p.ticker}/candlesticks?start_ts=${start}&end_ts=${end}&period_interval=1`, 1);
-      for (const c of d.candlesticks || []) { const v = num(c.price && c.price.close); if (v > 0) p.mins.set(Math.floor(c.end_period_ts / 60) - 1, v / p.cs); }
+      const from = p.open ? start : end - 80 * 3600; // closed (weekend): reach back to the last session (API max is 5000 candles)
+      const d = await kalshi(`/margin/markets/${p.ticker}/candlesticks?start_ts=${from}&end_ts=${end}&period_interval=1`, 1);
+      const got = [];
+      for (const c of d.candlesticks || []) { const v = num(c.price && c.price.close); if (v > 0) got.push([Math.floor(c.end_period_ts / 60) - 1, v / p.cs]); }
+      for (const [m, v] of got.slice(-360)) p.mins.set(m, v);
+      p.mins = new Map([...p.mins.entries()].sort((x, y) => x[0] - y[0]));
     } catch (e) { log('perp candles', p.ticker, e.message); }
   }
   const batch = [...needCandles].filter(t => markets.has(t)).slice(0, 400);
@@ -585,7 +589,8 @@ function assetSnapshot(sym, limit = 30) {
   };
 }
 // 3 hours of minute closes, thinned to every 3rd minute (60 points) to keep the stream light.
-function spark3h(p) { return minuteSeries(p, minute(now()) - 180, minute(now())).filter((v, i) => v != null && i % 3 === 0); }
+function endMin(p) { if (p.open !== false || !p.mins.size) return minute(now()); let last = 0; for (const k of p.mins.keys()) last = k; return last; }
+function spark3h(p) { const e = endMin(p); return minuteSeries(p, e - 180, e).filter((v, i) => v != null && i % 3 === 0); }
 // Perps not being fully tracked: price, change and chart only.
 function liteSnapshot(p) {
   return { sym: p.sym, name: (U.META[p.sym] || {}).name || p.title, cls: p.cls, lite: true, spot: p.spot, open: p.open,
@@ -593,9 +598,9 @@ function liteSnapshot(p) {
 }
 // % change vs. the price ms ago; uses the backfilled minute history so 1h works right after a restart.
 function pct(p, ms) {
-  const cur = p.spot; if (!cur) return null;
+  const cur = p.open === false && p.mins.size ? p.mins.get(endMin(p)) : p.spot; if (!cur) return null;
   let past = null;
-  const target = minute(now() - ms);
+  const target = endMin(p) - Math.round(ms / 60e3); // closed: change into the last session's close
   for (let m = target; m >= target - 5 && past == null; m--) if (p.mins.has(m)) past = p.mins.get(m);
   if (past == null) { const d = delta(p, ms); if (d != null) past = cur - d; }
   return past > 0 ? cur / past - 1 : null;
