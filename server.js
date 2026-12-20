@@ -610,7 +610,7 @@ function pct(p, ms) {
 }
 function snapshot() {
   return {
-    t: now(), tickMs, pollMs: effPoll, polled: lastBatch, auth: creds ? creds.tier : null, keyError, warming: now() - bootAt < 4 * 60e3, markets: markets.size, reqs: reqCount, errs: errCount, limited, queued: [queues[0].length, queues[1].length], booted,
+    t: now(), tickMs, pollMs: effPoll, seriesCount: series.size, polled: lastBatch, auth: creds ? creds.tier : null, keyError, warming: now() - bootAt < 4 * 60e3, markets: markets.size, reqs: reqCount, errs: errCount, limited, queued: [queues[0].length, queues[1].length], booted,
     book: [...book.keys()].map(s => assetSnapshot(s, 12)).filter(Boolean),
     others: [...perps.values()].filter(p => !book.has(p.sym) && p.spot).map(liteSnapshot),
     feed: feed.slice(0, 60),
