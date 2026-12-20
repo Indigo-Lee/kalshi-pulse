@@ -258,7 +258,8 @@ async function loadPerps(prio = 0) {
     let p = perps.get(sym);
     if (!p) { p = { sym, ticker: m.ticker, ticks: [], mins: new Map() }; perps.set(sym, p); }
     const cs = +m.contract_size || 1, bid = num(m.bid), ask = num(m.ask), last = num(m.price);
-    const px = bid > 0 && ask > 0 ? (bid + ask) / 2 : last;
+    // Kalshi sends a huge placeholder ask (int64 max) when nobody is offering: only use a sane two-sided quote.
+    const px = bid > 0 && ask > bid && ask < bid * 1.2 ? (bid + ask) / 2 : last > 0 ? last : 0;
     Object.assign(p, { title: m.title, cls: m.asset_class, cs, open: m.schedule ? m.schedule.is_open : true, oi: num(m.open_interest_notional_value_dollars), vol24: num(m.volume_24h_notional_value_dollars) });
     if (px > 0) { p.spot = px / cs; if (p.open) pushTick(p, t, p.spot); } // while closed, keep the last session's history instead of a flat line
   }

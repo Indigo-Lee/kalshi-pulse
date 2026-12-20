@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kalshi Pulse · Live Table</title>
+<link rel="stylesheet" href="casino.css">
+</head>
+<body>
+<div class="tape" aria-hidden="true"><div class="tape-track" id="tape"></div></div>
+<div class="beat" aria-hidden="true"><i id="beat"></i></div>
+
+<header class="top">
+  <a class="brand" href="/casino/"><span class="k">Kalshi</span><span class="p">Pulse</span></a>
+  <div class="live"><span class="rec"></span><span class="on">LIVE</span>
+    <span><b id="mkts">–</b> markets</span><span class="dot">◆</span><span><b id="moves">0</b> big moves this hour</span><span class="dot">◆</span><span>every <b id="every">–</b></span>
+  </div>
+  <div class="right">
+    <button type="button" id="mode" class="mode">Public table</button>
+    <a class="claim" href="https://kalshi.com/p/gift50" target="_blank" rel="noopener"><span>Claim $50 on Kalshi</span></a>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <h2 class="eyebrow">The hot table <small>biggest action right now</small></h2>
+    <div id="hot" class="hot"></div>
+  </section>
+
+  <div class="floor-wrap">
+    <section class="floor">
+      <h2 class="eyebrow">On the floor <small id="floorCount"></small></h2>
+      <div id="floor" class="cards"></div>
+      <h2 class="eyebrow dim">Tables closed <small>back when trading reopens</small></h2>
+      <div id="closed" class="chips"></div>
+      <h2 class="eyebrow dim">Private tables <small>unlock with your Kalshi API key</small></h2>
+      <div id="private" class="chips"></div>
+    </section>
+    <aside class="side">
+      <h2 class="eyebrow">Jackpot wire <small>moves of 4+ points</small></h2>
+      <ol id="wire" class="wire"></ol>
+      <h2 class="eyebrow">Hot hands <small>fastest-moving markets</small></h2>
+      <ol id="hands" class="hands"></ol>
+    </aside>
+  </div>
+</main>
+
+<footer class="foot">
+  <span>Odds from Kalshi's live prediction markets. Not financial advice.</span>
+  <a href="/">Switch to classic view</a>
+</footer>
+
+<dialog id="keyDlg">
+  <form id="keyForm" method="dialog">
+    <h3>High roller mode</h3>
+    <p class="note">Paste your Kalshi API key and the table runs at your account's speed, with odds for every asset on the floor.</p>
+    <p class="signup">No Kalshi account yet? <a href="https://kalshi.com/p/gift50" target="_blank" rel="noopener">Sign up here</a> to get a free $50, then create an API key in your Kalshi account settings.</p>
+    <div id="keyState" class="note"></div>
+    <label>API key ID<input id="keyId" placeholder="a1b2c3d4-e5f6-…" spellcheck="false" autocomplete="off"></label>
+    <label>Private key<textarea id="keyPem" rows="5" spellcheck="false"></textarea></label>
+    <label class="file">Or load the .key / .pem file <input type="file" id="keyFile" accept=".key,.pem,.txt"></label>
+    <div class="safe">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 2.5 1.5 21h21L12 2.5z" fill="#e8a40c"/><rect x="11" y="9" width="2" height="6.5" rx="1" fill="#111"/><circle cx="12" cy="18" r="1.2" fill="#111"/></svg>
+      <p><b>Your key stays on your computer.</b> It's saved only on the machine running this server (in credentials.json), is never uploaded, committed to GitHub or sent back to the browser, and Kalshi Pulse only reads market data. It never places orders.</p>
+    </div>
+    <p id="keyMsg" class="note"></p>
+    <div class="actions">
+      <button type="button" class="link" id="keyRemove" hidden>Remove key</button>
+      <span style="flex:1"></span>
+      <button type="button" class="ghost" id="keyCancel">Close</button>
+      <button type="submit" class="gold" id="keySave">Save and test</button>
+    </div>
+  </form>
+</dialog>
+<div id="toast" class="toast" hidden></div>
+<script src="casino.js"></script>
+</body>
+</html>

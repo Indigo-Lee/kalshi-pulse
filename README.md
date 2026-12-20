@@ -45,6 +45,11 @@ Discovery re-scans short-dated series every 60 s, others every 5 min. Prices ref
 
 P↑ is withheld when the perp and the ladder clearly track different references (more than 4% apart within a week, 15% beyond, e.g. a front-month gas future vs. Kalshi's settlement price), when the ladder has traded fewer than 100 contracts in 24 h, or when range buckets cover less than 85% of the probability. S&P 500 and Nasdaq-100 ladders are compared against the SPY/QQQ perps, scaled by index ÷ ETF at the most recent Kalshi settlement. The 15-minute markets ask "up vs. the window's open", so they're shown but never drive Sentiment.
 
+## Two looks
+
+- `/`: the classic dashboard (tagged `v1-classic`).
+- `/casino/`: a louder take on the same live data, with a dark felt theme, a ticker tape, animated odds, the three hottest assets on a "hot table", and a "jackpot wire" of big moves.
+
 ## Faster updates with your own API key
 
 Out of the box Kalshi Pulse uses Kalshi's public API and refreshes about every 2 seconds. To go faster, click **Use Kalshi for faster updates** in the header and paste your own Kalshi API key ID and private key. Kalshi Pulse checks the key with `GET /account/limits`, reads your tier, and then signs every request (RSA-PSS, as Kalshi requires) so it runs at your account's read limit:
