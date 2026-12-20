@@ -68,16 +68,21 @@ function renderWatch() {
   $('#classFilter').innerHTML = [['', 'All', all.length], ...GROUPS.map(([k, title]) => [k, title, groups.get(k).length])]
     .filter(([, , n]) => n).map(([k, title, n]) => `<a href="#" data-class="${k}" class="${classFilter === k ? 'on' : ''}">${title} <span class="muted">${n}</span></a>`).join('');
   let body = '';
-  for (const [cls, title] of GROUPS) {
+  // Live first: assets with a rise probability on top, then other tracked ones, then the rest;
+  // groups with the most live rows come first (on weekends that's crypto).
+  const livePick = a => !a.lite && ['day', '1h', 'week', 'month'].some(h => { const x = hz(a, h); return x && x.pUp != null; });
+  const rank = a => livePick(a) ? 0 : a.lite ? 2 : 1;
+  const order = GROUPS.map((g, i) => [g, i, groups.get(g[0]).filter(livePick).length]).sort((x, y) => y[2] - x[2] || x[1] - y[1]).map(x => x[0]);
+  for (const [cls, title] of order) {
     if (classFilter && classFilter !== cls) continue;
-    // tracked assets first (they have probabilities), then the rest alphabetically
-    const rows = groups.get(cls).sort((x, y) => (!!x.lite - !!y.lite) || x.sym.localeCompare(y.sym));
+    const rows = groups.get(cls).sort((x, y) => rank(x) - rank(y) || x.sym.localeCompare(y.sym));
     if (!rows.length) continue;
     body += `<tr class="group"><td colspan="8">${title}</td></tr>`;
     for (const a of rows) {
       const pick = a.lite ? null : ['day', '1h', 'week', 'month'].map(h => hz(a, h)).find(x => x && x.pUp != null);
       const last = a.ladderSpot && a.ladderRef ? a.ladderSpot : a.spot;
-      const reason = a.noRise ? "Kalshi's gas markets track a different price than this contract"
+      const reason = a.closed ? 'Market closed · back when trading reopens'
+        : a.noRise ? "Kalshi's gas markets track a different price than this contract"
         : a.pending ? `Finding Kalshi markets… (${a.pending} series left)`
         : (a.horizons || []).some(h => h.h !== '15m') ? "Kalshi's price markets for this are too thinly traded right now"
         : 'No open Kalshi price markets right now';

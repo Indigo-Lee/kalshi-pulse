@@ -491,6 +491,8 @@ function computePulses() {
     const ref = a.def.ladderRef && a.ladderMult ? perps.get(a.def.ladderRef) : perps.get(a.def.priceSym);
     const spot = ref && ref.spot && ref.spot * (a.def.ladderRef && a.ladderMult ? a.ladderMult : 1);
     a.ladderSpot = spot;
+    // Price market closed (weekend/holiday): its last price is stale, so no rise probability.
+    a.closed = !!(ref && ref.open === false);
     // group direct markets by event
     const events = new Map();
     for (const mk of markets.values()) {
@@ -507,8 +509,8 @@ function computePulses() {
       const liq = ms.reduce((s, m) => s + m.vol24, 0);
       // Ladder must be about the price: implied median within reach of spot.
       if (spot && L.median && Math.abs(spot / L.median - 1) > 0.5) continue;
-      let pUp = spot && !a.def.noRise ? L.surv(spot) : null;
-      if (h === '15m' && L.n === 1) pUp = ms[0].prob; // "up vs. window open" market: show as-is
+      let pUp = spot && !a.def.noRise && !a.closed ? L.surv(spot) : null;
+      if (h === '15m' && L.n === 1 && !a.closed) pUp = ms[0].prob; // "up vs. window open" market: show as-is
       // Withhold P↑ when the perp and the ladder clearly track different references
       // (futures basis, index scale) or when the ladder has barely traded.
       const tol = ['15m', '1h', 'day', 'week'].includes(h) ? 0.04 : 0.15;
@@ -579,7 +581,7 @@ function assetSnapshot(sym, limit = 30) {
   const corr = rows.filter(r => r.rho != null && r.n >= 30 && r.tier !== 'direct').sort((x, y) => Math.abs(y.rho) - Math.abs(x.rho)).slice(0, 8);
   return {
     sym, name: a.def.name, cls: a.def.cls, noRise: a.def.noRise, sector: a.def.sector, priceSym: a.def.priceSym, proxy: a.def.priceSym !== sym,
-    spot: p ? p.spot : null, open: p ? p.open : null,
+    spot: p ? p.spot : null, open: p ? p.open : null, closed: !!a.closed,
     chg: p ? { m1: pct(p, 60e3), m15: pct(p, 15 * 60e3), h1: pct(p, 3600e3) } : null,
     ladderSpot: a.def.ladderRef ? a.ladderSpot : null, ladderRef: a.def.ladderRef && a.ladderMult ? a.def.ladderRef : null,
     pulse: a.pulse, tilt: a.tilt, horizons: a.horizons || [], pulseSpark: a.ticks.slice(-120).map(x => x[1]),
@@ -689,7 +691,10 @@ const server = http.createServer(async (req, res) => {
     discoveryLoop().then(backfill).then(refreshCorr).then(calibrate);
     return;
   }
-  const file = path.join(__dirname, 'public', url.pathname === '/' ? 'index.html' : path.normalize(url.pathname).replace(/^(\.\.[/\\])+/, ''));
+  if (url.pathname === '/casino') { res.writeHead(301, { location: '/casino/' }); return res.end(); }
+  let rel = url.pathname === '/' ? 'index.html' : path.normalize(url.pathname).replace(/^(\.\.[/\\])+/, '');
+  if (rel.endsWith('/')) rel += 'index.html';
+  const file = path.join(__dirname, 'public', rel);
   if (!file.startsWith(path.join(__dirname, 'public'))) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404); return res.end('not found'); }
