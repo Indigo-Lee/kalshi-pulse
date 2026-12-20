@@ -203,3 +203,19 @@ dialog button:disabled { opacity: .5; cursor: default; }
 .card .sp .end { position: absolute; right: -4px; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: var(--c, #00dd94); box-shadow: 0 0 0 0 var(--c); animation: ping 1.6s ease-out infinite; }
 @keyframes ping { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--c) 70%, transparent); } 100% { box-shadow: 0 0 0 10px transparent; } }
 .card .sp .ctag { position: absolute; left: 0; top: -2px; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); opacity: .7; }
+
+/* card v1 (question & answer) */
+.card .head { align-items: center; }
+.card .head .sp { flex: 1; }
+.card .pill { font: 700 11px/1 var(--sans); letter-spacing: .1em; padding: 6px 9px; border: 1px solid var(--line); color: var(--gold); font-variant-numeric: tabular-nums; text-transform: uppercase; }
+.card .q { margin: 12px 0 2px; font-size: 14px; color: rgba(244,239,225,.85); }
+.card .q b { color: var(--ivory); font-weight: 700; padding: 1px 2px; }
+.card .big { margin: 2px 0 4px; align-items: baseline; }
+.card .big .sp { flex: 1; }
+.card .yes { color: var(--muted); font-size: 14px; }
+.card .dp { font-size: 13px; font-weight: 700; white-space: nowrap; }
+.card .oc svg text { font: 10px var(--sans); fill: #8e9a90; }
+.card .oc .wait { color: var(--muted); font-size: 12px; padding: 30px 0; text-align: center; }
+.hot .card .q { font-size: 16px; }
+.hot .card .dp { font-size: 15px; }
+.card .q b.nw { white-space: nowrap; }

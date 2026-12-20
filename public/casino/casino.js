@@ -111,48 +111,66 @@ const heatBars = h => `<span class="heat" title="Action level">${[0, 1, 2, 3, 4]
 function makeCard(sym) {
   const el = document.createElement('div');
   el.className = 'card';
-  el.innerHTML = `<div class="head"><span class="sym"></span><span class="nm"></span><span class="tag"></span></div>
-    <div class="big"><span class="p"></span><span class="lbl"></span></div>
-    <div class="delta"></div>
-    <div class="gauge"><i></i></div>
-    <div class="row"><span class="px"></span><span class="chg"></span><span class="exp"></span></div>
-    <div class="sp"><div class="chart"></div><span class="end"></span></div>`;
-  el.title = 'Get $50 free on Kalshi';
+  el.innerHTML = `<div class="head"><span class="sym"></span><span class="sp"></span><span class="pill cd"></span></div>
+    <p class="q"></p>
+    <div class="big"><span class="p"></span><span class="yes">yes</span><span class="sp"></span><span class="dp"></span></div>
+    <div class="oc"></div>`;
   el.dataset.sym = sym;
+  el.title = 'Get $50 free on Kalshi';
   return el;
 }
-function updateCard(el, a, pk, h) {
+// Settlement time in ET: "7:00 PM ET", "Mon 4:00 PM ET", or "Jan 1 5:00 PM ET".
+function settleET(t) {
+  const d = new Date(t), now = new Date(), tz = 'America/New_York';
+  const time = d.toLocaleTimeString('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' });
+  const day = x => x.toLocaleDateString('en-US', { timeZone: tz });
+  if (day(d) === day(now)) return `${time} ET`;
+  if (t - Date.now() < 6 * 864e5) return `${d.toLocaleDateString('en-US', { timeZone: tz, weekday: 'short' })} ${time} ET`;
+  return `${d.toLocaleDateString('en-US', { timeZone: tz, month: 'short', day: 'numeric' })} ${time} ET`;
+}
+function spanLabel(sec) { const m = Math.max(1, Math.round(sec / 60)); return m >= 90 ? `${Math.round(m / 60)}h` : `${m}m`; }
+// Odds chart with a labeled probability axis, a dashed 50% line and the live value at the end.
+function oddsChart(hist, up, w = 320) {
+  const pts = (hist || []).filter(x => x[1] != null);
+  if (pts.length < 2) return '<div class="wait">Charting the odds… (needs a minute of history)</div>';
+  const h = w === 320 ? 112 : 104, L = 36, R = 36, T = 8, B = 16;
+  const vals = pts.map(x => x[1]);
+  let lo = Math.floor((Math.min(...vals) - .03) * 10) / 10, hi = Math.ceil((Math.max(...vals) + .03) * 10) / 10;
+  lo = Math.max(0, lo); hi = Math.min(1, hi); if (hi - lo < .2) { if (hi + .1 <= 1) hi += .1; else lo -= .1; }
+  const t0 = pts[0][0], t1 = pts[pts.length - 1][0], tspan = Math.max(1, t1 - t0);
+  const x = t => L + (t - t0) / tspan * (w - L - R), y = v => T + (1 - (v - lo) / (hi - lo)) * (h - T - B);
+  const col = up ? '#00dd94' : '#ff4d5e';
+  const P = pts.map(p => [x(p[0]), y(p[1])]);
+  const line = smooth(P);
+  const ticks = []; for (let v = lo; v <= hi + 1e-9; v += .1) ticks.push(Math.round(v * 10) / 10);
+  const grid = ticks.map(v => `<line x1="${L}" x2="${w - R}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(244,239,225,${v === .5 ? .3 : .08})" ${v === .5 ? 'stroke-dasharray="3 3"' : ''}/><text x="${L - 6}" y="${y(v) + 3}" text-anchor="end">${Math.round(v * 100)}%</text>`).join('');
+  const e = P[P.length - 1];
+  return `<svg viewBox="0 0 ${w} ${h}" width="100%">${grid}
+    <path d="${line} L${e[0]},${h - B} L${L},${h - B} Z" fill="${col}" opacity=".13"/>
+    <path d="${line}" fill="none" stroke="${col}" stroke-width="2" style="filter:drop-shadow(0 0 4px ${col})"/>
+    <circle cx="${e[0]}" cy="${e[1]}" r="3.5" fill="${col}"><animate attributeName="r" values="3.5;6;3.5" dur="1.6s" repeatCount="indefinite"/></circle>
+    <text x="${e[0] + 7}" y="${e[1] + 4}" style="fill:${col};font-weight:700;font-size:11px">${Math.round(vals[vals.length - 1] * 100)}%</text>
+    <text x="${L}" y="${h - 3}">${spanLabel(-t0)} ago</text><text x="${w - R}" y="${h - 3}" text-anchor="end">now</text></svg>`;
+}
+function updateCard(el, a, pk) {
   const q = s => el.querySelector(s);
   const prev = last.get(a.sym) || {};
   const px = lastPx(a), p = pk.pUp;
   q('.sym').textContent = a.sym;
-  q('.nm').textContent = a.name;
-  q('.tag').textContent = CLS[a.cls] || '';
+  const cd = q('.cd'); cd.dataset.close = pk.close; cd.textContent = countdown(pk.close);
+  const name = a.name.replace(/\s*\(.*\)$/, '');
+  q('.q').innerHTML = `${esc(name)} above <b class="pxv">$${price(px)}</b> @ <b class="nw">${settleET(pk.close)}</b>`;
+  if (prev.px != null && px !== prev.px) flash(q('.pxv'), px - prev.px);
   const pe = q('.p');
-  tween(pe, prev.p, p, pct1);
-  const side = p > .505 ? 'bull' : p < .495 ? 'bear' : 'even';
-  pe.className = `p ${side}`;
-  q('.lbl').innerHTML = `chance it's above <b>${price(px)}</b><br>in <b class="cd" data-close="${pk.close}">${countdown(pk.close)}</b>${heatBars(h)}`;
-  q('.lbl').title = `Kalshi's markets settle ${at(pk.close)}`;
-  // odds move: "48.1% → 52.3%  ▲ 4.2 pts in 15m"
+  tween(pe, prev.p, p, v => `${Math.round(v * 100)}%`);
+  pe.className = `p ${p >= .5 ? 'bull' : 'bear'}`;
+  // move in the odds: vs 15 min ago, or since tracking began
   let d = pk.d15, span = '15m';
-  if (d == null && pk.first != null) { d = p - pk.first; const m = Math.max(1, Math.round((Date.now() - pk.since) / 60e3)); span = m >= 60 ? `${Math.round(m / 60)}h` : `${m}m`; }
-  const from = d == null ? null : p - d;
-  q('.delta').innerHTML = d == null ? '<span class="muted">tracking odds…</span>'
-    : Math.abs(d) < 0.0005 ? `<span class="muted">steady at ${pct1(p)} · ${span}</span>`
-    : `<span class="fromto">${pct1(from)} → <b>${pct1(p)}</b></span><span class="dp ${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d * 100).toFixed(1)} pts</span><span class="muted">${span}</span>`;
-  const g = q('.gauge i');
-  g.style.width = `${(p * 100).toFixed(1)}%`; g.className = side;
-  const pxe = q('.px');
-  tween(pxe, prev.px, px, price, 450);
-  if (prev.px != null && px !== prev.px) flash(pxe, px - prev.px);
-  q('.chg').innerHTML = chg(a.chg && a.chg.m15, '15m');
-  q('.exp').innerHTML = pk.median ? `Expected <b>${price(pk.median)}</b>` : '';
-  // live odds chart (falls back to the price chart until enough odds history exists)
-  const ph = (pk.hist || []).map(x => x[1]);
-  const useOdds = ph.length >= 4, vals = useOdds ? ph : (a.priceSpark || []);
-  const sig = `${useOdds}:${vals.length}:${vals[vals.length - 1]}`;
-  if (el._sig !== sig) { chart(q('.sp'), vals, a.sym, useOdds); el._sig = sig; }
+  if (d == null && pk.first != null) { d = p - pk.first; span = spanLabel((Date.now() - pk.since) / 1000); }
+  q('.dp').innerHTML = d == null || Math.abs(d) < .005 ? `<span class="muted">steady · ${span}</span>`
+    : `<span class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${Math.round(Math.abs(d) * 100)} pt${Math.round(Math.abs(d) * 100) === 1 ? '' : 's'}</span> <span class="muted">in ${span}</span>`;
+  const sig = `${(pk.hist || []).length}:${p}:${!!el.closest('.hot')}`;
+  if (el._sig !== sig) { q('.oc').innerHTML = oddsChart(pk.hist, p >= .5, el.closest('.hot') ? 320 : 250); el._sig = sig; }
   if (prev.p != null && Math.abs(p - prev.p) >= .001) bump(el);
   last.set(a.sym, { px, p });
 }
@@ -179,8 +197,8 @@ function render() {
     list.forEach((x, i) => {
       let el = cards.get(x.a.sym);
       if (!el) { el = makeCard(x.a.sym); cards.set(x.a.sym, el); }
-      updateCard(el, x.a, x.pk, x.h);
       if (container.children[i] !== el) container.insertBefore(el, container.children[i] || null);
+      updateCard(el, x.a, x.pk);
     });
     while (container.children.length > list.length) container.lastChild.remove();
   };
@@ -289,7 +307,7 @@ document.addEventListener('click', e => {
   if (e.target.closest('[data-key]')) return openKey();
   if (e.target.closest('.card')) window.open(GIFT, '_blank', 'noopener');
 });
-setInterval(() => document.querySelectorAll('.cd[data-close]').forEach(el => { el.textContent = countdown(+el.dataset.close); }), 1000);
+setInterval(() => document.querySelectorAll('[data-close]').forEach(el => { el.textContent = countdown(+el.dataset.close); }), 1000);
 $('#keyCancel').onclick = () => $('#keyDlg').close();
 $('#keyFile').onchange = async e => { const f = e.target.files[0]; if (f) $('#keyPem').value = (await f.text()).trim(); };
 $('#keyForm').onsubmit = async e => {
