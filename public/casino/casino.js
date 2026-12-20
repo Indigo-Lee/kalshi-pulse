@@ -203,10 +203,6 @@ function renderTape() {
 }
 
 function renderStatus() {
-  const m = $('#mkts'), n = state.markets;
-  tween(m, m._v, n, v => Math.round(v).toLocaleString(), 500); m._v = n;
-  $('#moves').textContent = (state.feed || []).filter(f => Date.now() - f.t < 3600e3).length;
-  $('#every').textContent = `${(state.pollMs / 1000).toFixed(1)}s`;
   const tier = state.auth ? state.auth[0].toUpperCase() + state.auth.slice(1) : '';
   $('#mode').textContent = state.auth ? `High roller · ${tier}` : 'Public table';
   $('#mode').classList.toggle('pro', !!state.auth);
