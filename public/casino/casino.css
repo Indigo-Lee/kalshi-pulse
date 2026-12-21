@@ -254,3 +254,30 @@ body.booting .floor-wrap .eyebrow.dim, body.booting #floorCount { display: none;
 .card .oc svg text.s { font: 600 10px var(--sans); fill: #8e9a90; }
 .card .oc svg text.e { font: 700 12px var(--sans); }
 .card .oc { margin-top: 4px; }
+
+/* card v4: Swiss — no box, a rule on top, Helvetica, big tight numerals */
+.card, .hot .card { --sw-up: #2fbf87; --sw-down: #ef5b66; background: none; border: 0; border-top: 2px solid #e9e6dc; padding: 12px 0 8px; isolation: auto; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; }
+.card:hover { transform: none; border-color: #fff; }
+.card[data-dir="up"], .card[data-dir="down"] { border-color: #e9e6dc; }
+.hot .card::before, .hot .card::after { display: none; }
+.card.bump { animation: none; }
+.card .head { gap: 10px; align-items: baseline; }
+.card .sym, .hot .card .sym { font: 700 15px/1 "Helvetica Neue", Helvetica, Arial, sans-serif; letter-spacing: .02em; color: #fff; }
+.card .head .bar { width: auto; height: auto; background: none; }
+.card .head .bar::before { content: "|"; color: #a3aca6; }
+.card .tgt { font: 400 13px/1 "Helvetica Neue", Helvetica, Arial, sans-serif; color: #a3aca6; }
+.card .tgt b { color: #a3aca6; font-weight: 400; padding: 0; }
+.card .big { margin: 10px 0 6px; }
+.card .sw, .hot .card .sw, .cards .card .sw { font: 700 52px/1 "Helvetica Neue", Helvetica, Arial, sans-serif; letter-spacing: -.04em; text-shadow: none; }
+.hot .card .sw { font-size: 64px; }
+.cards .card .sw { font-size: 44px; }
+.card .sw.up { color: var(--sw-up); text-shadow: none; }
+.card .sw.down { color: var(--sw-down); text-shadow: none; }
+.card .head .tm { margin-left: auto; border: 0; padding: 0; font: 400 13px/1 "Helvetica Neue", Helvetica, Arial, sans-serif; letter-spacing: 0; color: #a3aca6; font-variant-numeric: tabular-nums; }
+.card .head .tm::before { display: none; }
+.card .head .tm.fresh { color: #e9d28a; }
+.card .oc svg text.v { font: 600 12px "Helvetica Neue", Helvetica, Arial, sans-serif; }
+.card .oc svg text.tx { font: 400 10px "Helvetica Neue", Helvetica, Arial, sans-serif; fill: #8a948e; }
+.card .oc svg line.ax { stroke: rgba(233,230,220,.15); }
+.hot { gap: 28px; }
+.cards { gap: 22px 28px; }
