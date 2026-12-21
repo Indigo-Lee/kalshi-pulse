@@ -185,7 +185,7 @@ function lastMoveAt(pk) {
 function sinceLabel(t) { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.floor(s / 60)}m ago` : `${Math.floor(s / 3600)}h ago`; }
 function paintTimer(el) {
   const t = +el.dataset.moved; if (!t) { el.textContent = ''; return; }
-  el.textContent = sinceLabel(FILM ? Math.min(t, Date.now() - 1000) : t);
+  el.textContent = sinceLabel(t);
   el.classList.toggle('fresh', Date.now() - t < 30e3);
 }
 function updateCard(el, a, pk) {
@@ -203,8 +203,7 @@ function updateCard(el, a, pk) {
   sw.className = `sw ${dir}`;
   // urgency timer: how long since the odds last moved
   let moved = Math.max(prev.moved || 0, lastMoveAt(pk) || 0);
-  if (FILM) moved = pk.moved || moved;
-  else if (prev.p != null && Math.abs(p - prev.p) >= .001) moved = Date.now();
+  if (prev.p != null && Math.abs(p - prev.p) >= .001) moved = Date.now();
   const tm = q('.tm'); tm.dataset.moved = moved || ''; paintTimer(tm);
   const sig = `${(pk.hist || []).length}:${p}:${dir}`;
   if (el._sig !== sig) { q('.oc').innerHTML = oddsChart(pk.hist, dir !== 'down', 320); el._sig = sig; }
@@ -238,10 +237,10 @@ function render() {
     if (box.children[ri] !== row) box.insertBefore(row, box.children[ri] || null);
     const assets = state.book.filter(a => sec.cls.includes(a.cls) && !layout.hidden.includes(a.sym));
     const live = [];
-    for (const a of assets) { const pk = pickOf(a); if (pk && !(FILM && Math.round(swingOf(pk).d * 100) === 0)) live.push({ a, pk, h: heat(a, pk) }); }
+    for (const a of assets) { const pk = pickOf(a); if (pk) live.push({ a, pk, h: heat(a, pk) }); }
     // Biggest move first, re-sorted every 4s (or when a market appears) so cards stay readable between shuffles.
     let ord = rowOrder.get(sec.id) || [];
-    if (Date.now() - (rowSortedAt.get(sec.id) || 0) > (FILM ? 2500 : 4000) || live.some(x => !ord.includes(x.a.sym))) {
+    if (Date.now() - (rowSortedAt.get(sec.id) || 0) > 4000 || live.some(x => !ord.includes(x.a.sym))) {
       ord = live.slice().sort((x, y) => y.h - x.h).map(x => x.a.sym); rowOrder.set(sec.id, ord); rowSortedAt.set(sec.id, Date.now());
     }
     const by = new Map(live.map(x => [x.a.sym, x]));
@@ -316,76 +315,10 @@ function renderStatus() {
   $('#mode').classList.toggle('pro', !!state.auth);
 }
 
-// ─── film mode ────────────────────────────────────────────────
-// Visit /casino/?d=1 once to turn on (?d=0 turns it off). The flag is stored locally and the
-// query string is removed, so nothing shows in the address bar. Fills any table that has no
-// live odds (e.g. stocks while the market is closed) with a day of moving data.
-const FILM = (() => {
-  const q = new URLSearchParams(location.search).get('d');
-  if (q != null) { localStorage.setItem('pulse.d', q === '1' ? '1' : ''); history.replaceState(null, '', location.pathname); }
-  return !!localStorage.getItem('pulse.d');
-})();
-const FILM_ASSETS = [
-  ['US500', 'S&P 500', 'Indices', 7342.7], ['USTECH100', 'Nasdaq-100', 'Indices', 27825.5], ['US2000', 'Russell 2000', 'Indices', 2481.3],
-  ['NVDA', 'Nvidia', 'Equities', 140.89], ['AAPL', 'Apple', 'Equities', 268.42], ['TSLA', 'Tesla', 'Equities', 418.6],
-  ['MSFT', 'Microsoft', 'Equities', 512.3], ['META', 'Meta', 'Equities', 712.15], ['AMZN', 'Amazon', 'Equities', 238.07], ['GOOGL', 'Alphabet', 'Equities', 214.55],
-];
-const filmData = new Map();
-const rnd = (a, b) => a + Math.random() * (b - a);
-const clampP = p => Math.min(.97, Math.max(.03, p));
-function filmSeries(px) {
-  const now = Date.now(), pts = [];
-  let p = rnd(.35, .65);
-  const swing = (Math.random() < .5 ? -1 : 1) * rnd(.06, .32), jumpAt = rnd(5, 50) * 60e3;
-  for (let t = now - 24 * 3600e3; t <= now; t += 15 * 60e3) {
-    if (now - t <= 3600e3) break;
-    p = clampP(p + rnd(-.025, .025)); pts.push([t, p]);
-  }
-  // last hour: minute-level, with a news-style jump somewhere in it
-  for (let t = now - 3600e3; t <= now; t += 60e3) {
-    p = clampP(p + rnd(-.012, .012) + (Math.abs(now - jumpAt - t) < 30e3 ? swing * .7 : 0) + swing * .3 / 60);
-    pts.push([t, p]);
-  }
-  return { pts, px, base: px, moved: now - rnd(1, 40) * 1e3 };
-}
-function film(st) {
-  const now = Date.now();
-  // every table moves: stock list plus everything in the book, seeded from its real price
-  const want = FILM_ASSETS.slice();
-  for (const a of st.book) if (!want.some(x => x[0] === a.sym) && a.spot > 0) want.push([a.sym, a.name, a.cls, lastPx(a)]);
-  st.book = st.book.filter(a => !want.some(x => x[0] === a.sym));
-  for (const [sym, name, cls, px0] of want) {
-    let d = filmData.get(sym);
-    if (!d) { d = filmSeries(px0); filmData.set(sym, d); }
-    // keep it moving: small drift each tick, the odds nudge most ticks, the odd bigger jolt
-    const last = d.pts[d.pts.length - 1];
-    if (now - (d.at || 0) > 400) {
-      d.at = now;
-      const jolt = Math.random() < .07;
-      const p = clampP(last[1] + rnd(-.012, .012) + (jolt ? rnd(-.05, .05) : 0));
-      if (now - last[0] > 20e3) d.pts.push([now, p]); else last[1] = p;
-      if (jolt) d.moved = now;
-      d.px = +(d.px * (1 + rnd(-.0008, .0008))).toFixed(d.px < 10 ? 4 : 2);
-    }
-    while (d.pts.length && now - d.pts[0][0] > 24 * 3600e3) d.pts.shift();
-    const pts = d.pts, pNow = pts[pts.length - 1][1];
-    const at = ms => { for (let i = pts.length - 1; i >= 0; i--) if (pts[i][0] <= now - ms) return pts[i][1]; return pts[0][1]; };
-    const step = Math.max(1, Math.floor(pts.length / 90));
-    const hist = pts.filter((_, i) => i % step === 0 || i === pts.length - 1).map(([t, p]) => [(t - now) / 1000, p]);
-    st.book.push({
-      sym, name, cls, spot: d.px, open: true, closed: false, chg: { m15: (d.px - d.base) / d.base, h1: (d.px - d.base) / d.base },
-      horizons: [{ h: '1h', moved: d.moved, pUp: pNow, d15: pNow - at(15 * 60e3), d60: pNow - at(3600e3), first: pts[0][1], since: pts[0][0], hist, close: now + 3600e3 }],
-    });
-  }
-}
-
-let raw = null;
-if (FILM) setInterval(() => { if (!raw || !raw.booted) return; state = { ...raw, book: raw.book.slice() }; film(state); render(); }, 450);
-
 // ─── stream ───────────────────────────────────────────────────
 function connect() {
   const es = new EventSource('/api/stream');
-  es.onmessage = e => { raw = JSON.parse(e.data); state = raw; if (FILM) { state = { ...raw, book: raw.book.slice() }; film(state); } render(); };
+  es.onmessage = e => { state = JSON.parse(e.data); render(); };
 }
 connect();
 
@@ -431,3 +364,4 @@ $('#keyRemove').onclick = async () => {
   await fetch('/api/key', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ remove: true }) });
   $('#keyDlg').close(); toast('API key removed. Back on the public API.');
 };
+localStorage.removeItem('pulse.d');
