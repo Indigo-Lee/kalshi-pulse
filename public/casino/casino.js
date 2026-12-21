@@ -199,7 +199,7 @@ function updateCard(el, a, pk) {
   q('.pxv').textContent = `$${price(px)}`;
   if (prev.px != null && px !== prev.px) flash(q('.pxv'), px - prev.px);
   const sw = q('.sw');
-  tween(sw, prev.n, n, v => { const r = Math.round(v); return `${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r)}%`; }, 650, true);
+  tween(sw, prev.n, n, v => { const r = Math.round(v); return `${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r)}%`; }, FILM ? 160 : 650, true);
   sw.className = `sw ${dir}`;
   // urgency timer: how long since the odds last moved
   let moved = Math.max(prev.moved || 0, lastMoveAt(pk) || 0);
@@ -241,7 +241,7 @@ function render() {
     for (const a of assets) { const pk = pickOf(a); if (pk && !(FILM && Math.round(swingOf(pk).d * 100) === 0)) live.push({ a, pk, h: heat(a, pk) }); }
     // Biggest move first, re-sorted every 4s (or when a market appears) so cards stay readable between shuffles.
     let ord = rowOrder.get(sec.id) || [];
-    if (Date.now() - (rowSortedAt.get(sec.id) || 0) > (FILM ? 2500 : 4000) || live.some(x => !ord.includes(x.a.sym))) {
+    if (Date.now() - (rowSortedAt.get(sec.id) || 0) > (FILM ? 1200 : 4000) || live.some(x => !ord.includes(x.a.sym))) {
       ord = live.slice().sort((x, y) => y.h - x.h).map(x => x.a.sym); rowOrder.set(sec.id, ord); rowSortedAt.set(sec.id, Date.now());
     }
     const by = new Map(live.map(x => [x.a.sym, x]));
@@ -359,13 +359,13 @@ function film(st) {
     if (!d) { d = filmSeries(px0); filmData.set(sym, d); }
     // keep it moving: small drift each tick, the odds nudge most ticks, the odd bigger jolt
     const last = d.pts[d.pts.length - 1];
-    if (now - (d.at || 0) > 400) {
+    if (now - (d.at || 0) > 150) {
       d.at = now;
-      const jolt = Math.random() < .07;
-      const p = clampP(last[1] + rnd(-.012, .012) + (jolt ? rnd(-.05, .05) : 0));
-      if (now - last[0] > 20e3) d.pts.push([now, p]); else last[1] = p;
+      const jolt = Math.random() < .14;
+      const p = clampP(last[1] + rnd(-.02, .02) + (jolt ? rnd(-.08, .08) : 0));
+      if (now - last[0] > 5e3) d.pts.push([now, p]); else last[1] = p;
       if (jolt) d.moved = now;
-      d.px = +(d.px * (1 + rnd(-.0008, .0008))).toFixed(d.px < 10 ? 4 : 2);
+      d.px = +(d.px * (1 + rnd(-.0018, .0018))).toFixed(d.px < 10 ? 4 : 2);
     }
     while (d.pts.length && now - d.pts[0][0] > 24 * 3600e3) d.pts.shift();
     const pts = d.pts, pNow = pts[pts.length - 1][1];
@@ -380,7 +380,7 @@ function film(st) {
 }
 
 let raw = null;
-if (FILM) setInterval(() => { if (!raw || !raw.booted) return; state = { ...raw, book: raw.book.slice() }; film(state); render(); }, 450);
+if (FILM) setInterval(() => { if (!raw || !raw.booted) return; state = { ...raw, book: raw.book.slice() }; film(state); render(); }, 180);
 
 // ─── stream ───────────────────────────────────────────────────
 function connect() {
