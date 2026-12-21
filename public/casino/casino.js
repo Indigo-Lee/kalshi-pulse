@@ -336,7 +336,7 @@ const clampP = p => Math.min(.97, Math.max(.03, p));
 function filmSeries(px) {
   const now = Date.now(), pts = [];
   let p = rnd(.35, .65);
-  const swing = (Math.random() < .5 ? -1 : 1) * rnd(.06, .32), jumpAt = rnd(5, 50) * 60e3;
+  const swing = (Math.random() < .5 ? -1 : 1) * rnd(.1, .32), jumpAt = rnd(5, 50) * 60e3;
   for (let t = now - 24 * 3600e3; t <= now; t += 15 * 60e3) {
     if (now - t <= 3600e3) break;
     p = clampP(p + rnd(-.025, .025)); pts.push([t, p]);
@@ -346,7 +346,7 @@ function filmSeries(px) {
     p = clampP(p + rnd(-.012, .012) + (Math.abs(now - jumpAt - t) < 30e3 ? swing * .7 : 0) + swing * .3 / 60);
     pts.push([t, p]);
   }
-  return { pts, px, base: px, moved: now - rnd(1, 40) * 1e3 };
+  return { pts, px, base: px, swing, moved: now - rnd(1, 40) * 1e3 };
 }
 function film(st) {
   const now = Date.now();
@@ -359,17 +359,19 @@ function film(st) {
     if (!d) { d = filmSeries(px0); filmData.set(sym, d); }
     // keep it moving: small drift each tick, the odds nudge most ticks, the odd bigger jolt
     const last = d.pts[d.pts.length - 1];
+    const at = ms => { const q = d.pts; for (let i = q.length - 1; i >= 0; i--) if (q[i][0] <= now - ms) return q[i][1]; return q[0][1]; };
     if (now - (d.at || 0) > 150) {
       d.at = now;
       const jolt = Math.random() < .14;
-      const p = clampP(last[1] + rnd(-.02, .02) + (jolt ? rnd(-.08, .08) : 0));
+      // jitter hard, but get pulled back toward this card's swing so it stays readable and never crosses 0
+      const target = clampP(at(3600e3) + d.swing);
+      const p = clampP(last[1] + (target - last[1]) * .12 + rnd(-.02, .02) + (jolt ? rnd(-.06, .06) : 0));
       if (now - last[0] > 5e3) d.pts.push([now, p]); else last[1] = p;
       if (jolt) d.moved = now;
       d.px = +(d.px * (1 + rnd(-.0018, .0018))).toFixed(d.px < 10 ? 4 : 2);
     }
     while (d.pts.length && now - d.pts[0][0] > 24 * 3600e3) d.pts.shift();
     const pts = d.pts, pNow = pts[pts.length - 1][1];
-    const at = ms => { for (let i = pts.length - 1; i >= 0; i--) if (pts[i][0] <= now - ms) return pts[i][1]; return pts[0][1]; };
     const step = Math.max(1, Math.floor(pts.length / 90));
     const hist = pts.filter((_, i) => i % step === 0 || i === pts.length - 1).map(([t, p]) => [(t - now) / 1000, p]);
     st.book.push({
