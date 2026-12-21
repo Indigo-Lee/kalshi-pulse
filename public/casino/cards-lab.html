@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Card mockups · instrument styles</title>
+<style>
+  :root { --bg:#050b08; --felt:#0c2b1f; --ivory:#f4efe1; --muted:#8e9a90;
+    --mono: "SF Mono", "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--ivory); font: 14px/1.4 var(--sans);
+    background: radial-gradient(900px 600px at 50% 20%, var(--felt), transparent 75%), var(--bg); min-height: 100vh; }
+  header { padding: 32px 40px 8px; }
+  header h1 { margin: 0; font: 600 20px/1.2 var(--sans); }
+  header p { margin: 6px 0 0; color: var(--muted); max-width: 760px; }
+  .v { padding: 22px 40px 26px; border-top: 1px solid rgba(255,255,255,.06); }
+  .v h2 { margin: 0 0 4px; font: 600 15px/1.3 var(--sans); }
+  .v h2 span { color: var(--muted); font-weight: 400; margin-right: 8px; font-variant-numeric: tabular-nums; }
+  .v .why { margin: 0 0 14px; color: var(--muted); font-size: 13px; }
+  .row { display: grid; grid-template-columns: repeat(2, 340px); gap: 16px; }
+  svg { display: block; width: 100%; }
+  .up { --c: var(--u); } .down { --c: var(--d); }
+
+  /* 1 Terminal mono */
+  .m1 { --u:#3fbf8a; --d:#e0646e; background:#0a0f0d; border:1px solid #26302b; padding:14px 16px 12px; font-family:var(--mono); }
+  .m1 .h { display:flex; align-items:baseline; gap:10px; font-size:12px; color:#9aa69f; }
+  .m1 .h b { color:#e8ece9; font-size:14px; font-weight:600; }
+  .m1 .h .t { margin-left:auto; }
+  .m1 .d { font-size:38px; font-weight:500; color:var(--c); margin:10px 0 8px; letter-spacing:-.02em; }
+
+  /* 2 Lab notebook (paper) */
+  .m2 { --u:#1f7a52; --d:#b0333d; background:#f5f3ec; color:#1b1d1c; padding:14px 16px 12px; border:1px solid #d9d5c8;
+    background-image: linear-gradient(#e6e2d6 1px, transparent 1px), linear-gradient(90deg, #e6e2d6 1px, transparent 1px); background-size: 14px 14px; }
+  .m2 .h { display:flex; align-items:baseline; gap:8px; font-size:12px; color:#5a5d59; font-family:var(--mono); }
+  .m2 .h b { color:#111; font-size:14px; }
+  .m2 .h .t { margin-left:auto; }
+  .m2 .d { font:500 40px/1 var(--mono); color:var(--c); margin:12px 0 8px; }
+
+  /* 3 Swiss minimal */
+  .m3 { --u:#2fbf87; --d:#ef5b66; padding:4px 0 10px; border-top:2px solid #e9e6dc; }
+  .m3 .h { display:flex; align-items:baseline; gap:10px; padding-top:10px; font-size:13px; color:#a3aca6; }
+  .m3 .h b { color:#fff; font-size:15px; font-weight:700; letter-spacing:.02em; }
+  .m3 .h .t { margin-left:auto; font-variant-numeric:tabular-nums; }
+  .m3 .d { font:700 52px/1 var(--sans); letter-spacing:-.04em; color:var(--c); margin:10px 0 6px; }
+
+  /* 4 Journal figure */
+  .m4 { --u:#4cae8a; --d:#d36a72; background:#0d1411; border:1px solid #2a3530; padding:14px 16px 10px; font-family:Georgia, "Times New Roman", serif; }
+  .m4 .h { display:flex; align-items:baseline; gap:8px; font-size:13px; color:#a9b2ac; }
+  .m4 .h b { color:#eef0ee; font-weight:700; font-family:var(--sans); }
+  .m4 .h .t { margin-left:auto; font-family:var(--mono); font-size:11px; }
+  .m4 .d { font:500 36px/1 var(--sans); color:var(--c); margin:10px 0 6px; font-variant-numeric:tabular-nums; }
+  .m4 .cap { font-size:11px; color:#7f8a84; font-style:italic; margin-top:6px; }
+
+  /* 5 Readout table */
+  .m5 { --u:#45c08f; --d:#e5666f; background:#0b100e; border:1px solid #2b3631; font-family:var(--mono); font-size:12px; }
+  .m5 .g { display:grid; grid-template-columns: 1fr 1fr 1fr; border-bottom:1px solid #2b3631; }
+  .m5 .g > div { padding:8px 12px; border-right:1px solid #2b3631; }
+  .m5 .g > div:last-child { border-right:0; }
+  .m5 .g small { display:block; color:#76817b; font-size:10px; letter-spacing:.08em; margin-bottom:3px; }
+  .m5 .g b { color:#e9ede9; font-weight:600; font-size:13px; }
+  .m5 .g .dv { color:var(--c); font-size:22px; font-weight:600; }
+  .m5 .ch { padding:8px 12px 10px; }
+
+  /* 6 Crop-mark drawing */
+  .m6 { --u:#57c39a; --d:#e3727a; position:relative; padding:16px 18px 12px; font-family:var(--mono); }
+  .m6::before, .m6::after { content:""; position:absolute; width:12px; height:12px; border-color:#6d7a73; border-style:solid; }
+  .m6::before { top:0; left:0; border-width:1px 0 0 1px; }
+  .m6::after { bottom:0; right:0; border-width:0 1px 1px 0; }
+  .m6 .h { display:flex; align-items:baseline; gap:10px; font-size:12px; color:#9aa69f; }
+  .m6 .h b { color:#eef1ee; font-size:14px; }
+  .m6 .h .t { margin-left:auto; }
+  .m6 .d { font-size:40px; color:var(--c); margin:10px 0 6px; }
+
+  /* 7 Tufte inline */
+  .m7 { --u:#3fae84; --d:#d65a64; padding:10px 0; border-bottom:1px solid #2a3530; }
+  .m7 .h { display:flex; align-items:baseline; gap:10px; font-size:13px; color:#a1aba5; }
+  .m7 .h b { color:#fff; font-weight:600; }
+  .m7 .line { display:grid; grid-template-columns: auto 1fr auto; align-items:center; gap:14px; margin-top:8px; }
+  .m7 .d { font:600 30px/1 var(--sans); color:var(--c); font-variant-numeric:tabular-nums; }
+  .m7 .t { font:12px var(--mono); color:#8d9892; }
+
+  /* 8 Monochrome trace, color only on Δ */
+  .m8 { --u:#4fd19c; --d:#ff6b76; background:#111614; border:1px solid #232b27; padding:14px 16px 12px; }
+  .m8 .h { display:flex; align-items:baseline; gap:10px; font-size:12px; color:#9aa39e; letter-spacing:.02em; }
+  .m8 .h b { color:#f1f3f1; font-size:14px; font-weight:600; }
+  .m8 .h .t { margin-left:auto; font-family:var(--mono); }
+  .m8 .d { font:600 42px/1 var(--sans); color:var(--c); margin:10px 0 8px; letter-spacing:-.03em; }
+
+  /* 9 Instrument panel labels */
+  .m9 { --u:#44c28f; --d:#e9606b; background:#0a0e0c; border:1px solid #29332e; }
+  .m9 .top { display:flex; justify-content:space-between; padding:9px 14px; border-bottom:1px solid #29332e; font:11px var(--mono); color:#7e8983; letter-spacing:.06em; }
+  .m9 .top b { color:#ecefec; font-size:13px; letter-spacing:.04em; }
+  .m9 .mid { display:flex; align-items:flex-end; justify-content:space-between; padding:10px 14px 4px; }
+  .m9 .mid small { display:block; font:10px var(--mono); color:#6f7a74; letter-spacing:.1em; margin-bottom:4px; }
+  .m9 .d { font:500 40px/1 var(--mono); color:var(--c); }
+  .m9 .t { font:13px var(--mono); color:#c9cfcb; text-align:right; }
+  .m9 .ch { padding:0 14px 10px; }
+
+  /* 10 Light-on-dark, ultra quiet */
+  .m10 { --u:#7ad3ae; --d:#f08a92; padding:14px 2px 10px; }
+  .m10 .h { display:flex; align-items:baseline; gap:10px; font-size:12px; color:#86918b; }
+  .m10 .h b { color:#dfe4e0; font-size:13px; font-weight:500; letter-spacing:.06em; }
+  .m10 .h .t { margin-left:auto; font-variant-numeric:tabular-nums; }
+  .m10 .d { font:300 54px/1 var(--sans); color:var(--c); margin:8px 0 6px; letter-spacing:-.03em; }
+  .m10 .d i { font-style:normal; font-weight:300; opacity:.6; margin-right:4px; }
+
+  .t.fresh { color: #e9d28a !important; }
+  .m2 .t.fresh { color: #8a6a10 !important; font-weight: 700; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Card mockups: instrument styles</h1>
+  <p>Same layout on every card: <b>SYMBOL | Target: $price</b>, a big <b>Δ</b> swing, a "last moved" timer, and the chart. Only the look changes. The page around the cards stays as it is. The timers tick live. Pick a number.</p>
+</header>
+<main id="root"></main>
+<script>
+// Sample data: BNB falling, ETH rising.
+const S = [
+  { sym:'BNB', tgt:'444.15', d:-10, moved:Date.now()-3e3,  vals:[.61,.60,.62,.59,.58,.58,.56,.55,.57,.54,.52,.53,.51,.50,.52,.49,.48,.47,.49,.46,.45,.44,.46,.43,.42,.44,.41,.40,.41,.51-.1] },
+  { sym:'ETH', tgt:'1,506.90', d:12, moved:Date.now()-41e3, vals:[.42,.43,.41,.44,.45,.44,.46,.47,.46,.48,.47,.49,.50,.49,.51,.52,.51,.53,.52,.54,.55,.53,.54,.56,.55,.52+.02,.53,.55,.56,.54] },
+];
+const pct = v => `${Math.round(v * 100)}%`;
+const dtxt = d => `${d > 0 ? '+' : '−'}${Math.abs(d)}%`;
+const ago = t => { const s = Math.round((Date.now() - t) / 1000); return s < 60 ? `${s}s ago` : `${Math.floor(s / 60)}m ago`; };
+
+// One chart builder with style options.
+function chart(vals, o = {}) {
+  const w = o.w || 308, h = o.h || 76, L = o.L ?? 2, R = o.R ?? 36, T = 10, B = o.B ?? 6;
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  const x = i => L + i / (vals.length - 1) * (w - L - R), y = v => T + (1 - (v - lo) / (hi - lo)) * (h - T - B);
+  const P = vals.map((v, i) => [x(i), y(v)]);
+  const path = o.step ? P.map((p, i) => i ? `H${p[0]}V${p[1]}` : `M${p[0]},${p[1]}`).join('') : P.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join('');
+  const s = P[0], e = P[P.length - 1], c = o.color || 'var(--c)';
+  const font = o.font || 'var(--mono)', tc = o.tc || '#8a948e';
+  let g = '';
+  if (o.grid) for (let k = 0; k <= 4; k++) { const yy = T + k * (h - T - B) / 4; g += `<line x1="${L}" x2="${w - R}" y1="${yy}" y2="${yy}" stroke="${o.grid}" stroke-width="1"/>`; }
+  if (o.axes) g += `<line x1="${L}" x2="${L}" y1="${T}" y2="${h - B}" stroke="${o.axes}"/><line x1="${L}" x2="${w - R}" y1="${h - B}" y2="${h - B}" stroke="${o.axes}"/>`;
+  if (o.base) g += `<line x1="${L}" x2="${w - R}" y1="${s[1]}" y2="${s[1]}" stroke="${o.base}" stroke-dasharray="2 3"/>`;
+  const fill = o.fill ? `<path d="${path} L${e[0]},${h - B} L${s[0]},${h - B} Z" fill="${c}" opacity="${o.fill}"/>` : '';
+  const sw = o.sw || 1.4;
+  const ends = o.noEnds ? '' : `
+    <text x="${s[0] + (o.L ? 4 : 0)}" y="${s[1] + (s[1] < 22 ? 13 : -5)}" fill="${tc}" font-size="10" font-family="${font}">${pct(vals[0])}</text>
+    <circle cx="${e[0]}" cy="${e[1]}" r="${o.dot || 2.5}" fill="${o.endColor || c}"/>
+    <text x="${e[0] + 6}" y="${e[1] + 4}" fill="${o.endColor || c}" font-size="11" font-weight="600" font-family="${font}">${pct(vals[vals.length - 1])}</text>`;
+  const minmax = o.minmax ? (() => { const imin = vals.indexOf(lo), imax = vals.indexOf(hi);
+    return `<circle cx="${x(imin)}" cy="${y(lo)}" r="2" fill="${o.mmc}"/><circle cx="${x(imax)}" cy="${y(hi)}" r="2" fill="${o.mmc}"/>`; })() : '';
+  return `<svg viewBox="0 0 ${w} ${h}">${g}${fill}<path d="${path}" fill="none" stroke="${o.line || c}" stroke-width="${sw}" stroke-linejoin="round"/>${minmax}${ends}</svg>`;
+}
+
+const V = [
+  ['Terminal', 'Monospace throughout, a hairline border, a flat line with no glow.',
+    d => `<div class="m1 ${d.d > 0 ? 'up' : 'down'}"><div class="h"><b>${d.sym}</b>│<span>Target: $${d.tgt}</span><span class="t" data-m="${d.moved}"></span></div>
+      <div class="d">Δ ${dtxt(d.d)}</div>${chart(d.vals, { grid:'#18211d' })}</div>`],
+  ['Lab notebook', 'A paper card on graph paper, with an ink trace and a dotted line at the starting odds.',
+    d => `<div class="m2 ${d.d > 0 ? 'up' : 'down'}"><div class="h"><b>${d.sym}</b>|<span>Target: $${d.tgt}</span><span class="t" data-m="${d.moved}"></span></div>
+      <div class="d">Δ ${dtxt(d.d)}</div>${chart(d.vals, { base:'#9a9789', tc:'#6b6e69', sw:1.6 })}</div>`],
+  ['Swiss', 'No box, just a rule on top. Helvetica, big tight numerals, a lot of empty space.',
+    d => `<div class="m3 ${d.d > 0 ? 'up' : 'down'}"><div class="h"><b>${d.sym}</b>|<span>Target: $${d.tgt}</span><span class="t" data-m="${d.moved}"></span></div>
+      <div class="d">Δ${dtxt(d.d)}</div>${chart(d.vals, { font:'var(--sans)', sw:2 })}</div>`],
+  ['Journal figure', 'Styled like a figure in a paper: plain axes and a one-line italic caption.',
+    d => `<div class="m4 ${d.d > 0 ? 'up' : 'down'}"><div class="h"><b>${d.sym}</b>|<span>Target: $${d.tgt}</span><span class="t" data-m="${d.moved}"></span></div>
+      <div class="d">Δ ${dtxt(d.d)}</div>${chart(d.vals, { axes:'#55615b', L:6 })}
+      <div class="cap">P(close &gt; target), last 60 min.</div></div>`],
+  ['Readout table', 'Three labeled cells above the chart, like an instrument readout.',
+    d => `<div class="m5 ${d.d > 0 ? 'up' : 'down'}"><div class="g"><div><small>${d.sym}</small><b>$${d.tgt}</b></div><div><small>Δ</small><span class="dv">${dtxt(d.d)}</span></div><div><small>LAST TICK</small><b class="t" data-m="${d.moved}"></b></div></div>
+      <div class="ch">${chart(d.vals, { grid:'#18211d' })}</div></div>`],
+  ['Drawing sheet', 'Corner crop marks instead of a border, like a technical drawing.',
+    d => `<div class="m6 ${d.d > 0 ? 'up' : 'down'}"><div class="h"><b>${d.sym}</b>|<span>Target: $${d.tgt}</span><span class="t" data-m="${d.moved}"></span></div>
+      <div class="d">Δ ${dtxt(d.d)}</div>${chart(d.vals, { base:'#3a4540' })}</div>`],
+  ['Tufte inline', 'Δ, a sparkline and the timer on one line, with dots marking the high and low.',
+    d => `<div class="m7 ${d.d > 0 ? 'up' : 'down'}"><div class="h"><b>${d.sym}</b>|<span>Target: $${d.tgt}</span></div>
+      <div class="line"><span class="d">Δ ${dtxt(d.d)}</span>${chart(d.vals, { h:34, R:2, noEnds:true, minmax:true, mmc:'#c8ccc9', line:'#9aa39e', sw:1.2 })}<span class="t" data-m="${d.moved}"></span></div></div>`],
+  ['Mono trace', 'The line is neutral gray. Only the Δ and the current-odds dot are colored.',
+    d => `<div class="m8 ${d.d > 0 ? 'up' : 'down'}"><div class="h"><b>${d.sym}</b>|<span>Target: $${d.tgt}</span><span class="t" data-m="${d.moved}"></span></div>
+      <div class="d">Δ ${dtxt(d.d)}</div>${chart(d.vals, { line:'#b7bfba', sw:1.3, base:'#2e3833', dot:3.5 })}</div>`],
+  ['Instrument panel', 'Small uppercase labels over monospace values, with a step chart like a sampled signal.',
+    d => `<div class="m9 ${d.d > 0 ? 'up' : 'down'}"><div class="top"><b>${d.sym}</b><span>TARGET $${d.tgt}</span></div>
+      <div class="mid"><div><small>Δ 60 MIN</small><span class="d">${dtxt(d.d)}</span></div><div class="t"><small>LAST MOVE</small><span class="t" data-m="${d.moved}"></span></div></div>
+      <div class="ch">${chart(d.vals, { step:true, grid:'#161d1a' })}</div></div>`],
+  ['Quiet', 'No border. Light-weight numerals, soft colors, a faint fill under the line.',
+    d => `<div class="m10 ${d.d > 0 ? 'up' : 'down'}"><div class="h"><b>${d.sym}</b>|<span>Target: $${d.tgt}</span><span class="t" data-m="${d.moved}"></span></div>
+      <div class="d"><i>Δ</i>${dtxt(d.d)}</div>${chart(d.vals, { fill:.08, font:'var(--sans)', sw:1.5 })}</div>`],
+];
+
+document.getElementById('root').innerHTML = V.map(([name, why, f], i) =>
+  `<section class="v"><h2><span>${i + 1}.</span>${name}</h2><p class="why">${why}</p><div class="row">${S.map(f).join('')}</div></section>`).join('');
+const tick = () => document.querySelectorAll('[data-m]').forEach(el => { const t = +el.dataset.m; el.textContent = ago(t); el.classList.toggle('fresh', Date.now() - t < 30e3); });
+tick(); setInterval(tick, 1000);
+</script>
+</body>
+</html>
