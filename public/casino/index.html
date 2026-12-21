@@ -7,8 +7,6 @@
 <link rel="stylesheet" href="casino.css">
 </head>
 <body>
-<div class="tape" aria-hidden="true"><div class="tape-track" id="tape"></div></div>
-<div class="beat" aria-hidden="true"><i id="beat"></i></div>
 
 <header class="top">
   <a class="brand" href="/casino/"><span class="k">Kalshi</span><span class="p">Pulse</span></a>
@@ -22,27 +20,8 @@
 </header>
 
 <main>
-  <section class="hero">
-    <h2 class="eyebrow">Biggest swings <small>biggest odds moves first</small></h2>
-    <div id="hot" class="hot"></div>
-  </section>
-
-  <div class="floor-wrap">
-    <section class="floor">
-      <h2 class="eyebrow">Collection <small id="floorCount"></small></h2>
-      <div id="floor" class="cards"></div>
-      <h2 class="eyebrow dim">Tables closed <small>back when trading reopens</small></h2>
-      <div id="closed" class="chips"></div>
-      <h2 class="eyebrow dim">Private tables <small>unlock with your Kalshi API key</small></h2>
-      <div id="private" class="chips"></div>
-    </section>
-    <aside class="side">
-      <h2 class="eyebrow">Action <small>markets that just moved 4+ points</small></h2>
-      <ol id="wire" class="wire"></ol>
-      <h2 class="eyebrow">Hot hands <small>fastest-moving markets</small></h2>
-      <ol id="hands" class="hands"></ol>
-    </aside>
-  </div>
+  <h2 class="eyebrow">Recent news</h2>
+  <div id="news" class="news"></div>
 </main>
 
 <footer class="foot">

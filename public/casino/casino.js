@@ -15,8 +15,7 @@ const CLS = { Metals: 'Metal', Energy: 'Energy', Crypto: 'Crypto', Indices: 'Ind
 let state = null;
 const cards = new Map();          // sym -> card element (kept, so numbers can animate)
 const last = new Map();           // sym -> { px, p }
-const seenWire = new Set();
-let floorOrder = [], floorSortedAt = 0, hotSet = [];
+let order = [], sortedAt = 0;
 
 // ─── formatting ───────────────────────────────────────────────
 function price(v) {
@@ -119,7 +118,6 @@ const pickOf = a => {
 const lastPx = a => a.ladderSpot && a.ladderRef ? a.ladderSpot : a.spot;
 // Ranking: biggest odds swing first, either direction.
 const heat = (a, pk) => Math.abs(swingOf(pk).d);
-const heatBars = h => `<span class="heat" title="Action level">${[0, 1, 2, 3, 4].map(i => `<i class="${h > i / 5 + .02 ? 'on' : ''}"></i>`).join('')}</span>`;
 
 // ─── cards ────────────────────────────────────────────────────
 function makeCard(sym) {
@@ -195,113 +193,49 @@ function updateCard(el, a, pk) {
   let moved = Math.max(prev.moved || 0, lastMoveAt(pk) || 0);
   if (prev.p != null && Math.abs(p - prev.p) >= .001) moved = Date.now();
   const tm = q('.tm'); tm.dataset.moved = moved || ''; paintTimer(tm);
-  const sig = `${(pk.hist || []).length}:${p}:${dir}:${!!el.closest('.hot')}`;
-  if (el._sig !== sig) { q('.oc').innerHTML = oddsChart(pk.hist, dir !== 'down', el.closest('.hot') ? 320 : 250); el._sig = sig; }
+  const sig = `${(pk.hist || []).length}:${p}:${dir}`;
+  if (el._sig !== sig) { q('.oc').innerHTML = oddsChart(pk.hist, dir !== 'down', 320); el._sig = sig; }
   if (prev.p != null && Math.abs(p - prev.p) >= .001) bump(el);
   last.set(a.sym, { px, p, n, moved });
 }
 
 // ─── render ───────────────────────────────────────────────────
 function render() {
-  // Still starting up: say so instead of showing every table as "no odds".
+  // Still starting up: say so instead of showing an empty page.
   const booting = !state.booted;
   document.body.classList.toggle('booting', booting);
+  const box = $('#news');
   if (booting) {
     const left = state.book.reduce((n, a) => n + (a.pending || 0), 0);
-    $('#hot').innerHTML = `<div class="loading"><span class="spin"></span><div><b>Opening the tables…</b><br><span class="muted">Scanning Kalshi's markets${left ? ` · ${left.toLocaleString()} series left` : ''}. This takes about a minute after a restart.</span></div></div>`;
-    cards.clear(); $('#floor').innerHTML = ''; $('#closed').innerHTML = ''; $('#private').innerHTML = '';
-    renderTape(); renderStatus();
+    box.innerHTML = `<div class="loading"><span class="spin"></span><div><b>Loading markets…</b><br><span class="muted">Scanning Kalshi${left ? ` · ${left.toLocaleString()} series left` : ''}. This takes about a minute after a restart.</span></div></div>`;
+    cards.clear(); renderStatus();
     return;
   }
-  if ($('#hot .loading')) $('#hot').innerHTML = '';
-  const live = [], closed = [];
-  for (const a of state.book) {
-    const pk = pickOf(a);
-    if (pk) live.push({ a, pk, h: heat(a, pk) }); else closed.push(a);
+  if ($('#news .loading')) box.innerHTML = '';
+  const live = [];
+  for (const a of state.book) { const pk = pickOf(a); if (pk) live.push({ a, pk, h: heat(a, pk) }); }
+  // One list, biggest move first. Re-sorts every 4s (or when a market appears) so cards are readable between shuffles.
+  if (Date.now() - sortedAt > 4000 || live.some(x => !order.includes(x.a.sym))) {
+    order = live.slice().sort((x, y) => y.h - x.h).map(x => x.a.sym); sortedAt = Date.now();
   }
-  // Hot table: top 3 by action, sitting members get a small bonus so cards don't flicker between slots.
-  const score = x => x.h + (hotSet.includes(x.a.sym) ? .08 : 0);
-  live.sort((x, y) => score(y) - score(x));
-  const hot = live.slice(0, 3);
-  hotSet = hot.map(x => x.a.sym);
-  // The floor re-sorts every 8s: fast enough to feel alive, slow enough to read.
-  const rest = live.slice(3);
-  if (Date.now() - floorSortedAt > 8000 || rest.some(x => !floorOrder.includes(x.a.sym))) {
-    floorOrder = rest.sort((x, y) => y.h - x.h).map(x => x.a.sym); floorSortedAt = Date.now();
+  const bySym = new Map(live.map(x => [x.a.sym, x]));
+  const list = order.map(s => bySym.get(s)).filter(Boolean);
+  // FLIP: remember where each card was, reorder, then slide it from there.
+  const before = new Map([...cards].map(([s, el]) => [s, el.getBoundingClientRect()]));
+  list.forEach((x, i) => {
+    let el = cards.get(x.a.sym);
+    if (!el) { el = makeCard(x.a.sym); cards.set(x.a.sym, el); el.classList.add('new'); }
+    if (box.children[i] !== el) box.insertBefore(el, box.children[i] || null);
+    updateCard(el, x.a, x.pk);
+  });
+  for (const [sym, el] of cards) if (!bySym.has(sym)) { el.remove(); cards.delete(sym); }
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) for (const [sym, el] of cards) {
+    const r0 = before.get(sym); if (!r0) continue;
+    const r1 = el.getBoundingClientRect(), dx = r0.left - r1.left, dy = r0.top - r1.top;
+    if (!dx && !dy) continue;
+    el.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: 550, easing: 'cubic-bezier(.2,.7,.2,1)' });
   }
-  const bySym = new Map(rest.map(x => [x.a.sym, x]));
-  const place = (container, list) => {
-    list.forEach((x, i) => {
-      let el = cards.get(x.a.sym);
-      if (!el) { el = makeCard(x.a.sym); cards.set(x.a.sym, el); }
-      if (container.children[i] !== el) container.insertBefore(el, container.children[i] || null);
-      updateCard(el, x.a, x.pk);
-    });
-    while (container.children.length > list.length) container.lastChild.remove();
-  };
-  place($('#hot'), hot);
-  place($('#floor'), floorOrder.map(s => bySym.get(s)).filter(Boolean));
-  $('#floorCount').textContent = `${live.length} live tables`;
-  for (const [sym, el] of cards) if (!live.find(x => x.a.sym === sym)) { el.remove(); cards.delete(sym); }
-
-  $('#closed').innerHTML = closed.map(a => `<span class="chip" style="cursor:default" title="${esc(a.closed ? 'Market closed. Odds return when trading reopens.' : 'No live Kalshi price odds right now')}">
-    <span class="s">${a.sym}</span><span class="v">${price(lastPx(a))}</span><span class="muted">${a.closed ? 'closed' : 'no odds'}</span></span>`).join('') || '<span class="muted">Every table is live.</span>';
-
-  const others = (state.others || []).slice().sort((x, y) => Math.abs((y.chg && y.chg.h1) || 0) - Math.abs((x.chg && x.chg.h1) || 0));
-  const shown = others.slice(0, 28);
-  $('#private').innerHTML = shown.map(a => `<span class="chip" data-key title="Unlock live odds with your Kalshi API key">
-    <span class="s">${a.sym}</span><span class="v">${price(a.spot)}</span><span class="blur" aria-hidden="true">${40 + (a.sym.charCodeAt(0) * 7 + a.sym.length * 13) % 25}%</span></span>`).join('')
-    + (others.length > shown.length ? `<span class="chip more" data-key>+${others.length - shown.length} more tables</span>` : '');
-
-  renderWire(); renderHands(); renderTape(); renderStatus();
-}
-
-function renderWire() {
-  const items = (state.feed || []).slice(0, 12);
-  $('#wire').innerHTML = items.map(f => {
-    const isNew = !seenWire.has(f.ticker + f.t) && seenWire.size > 0;
-    return `<li class="${isNew ? 'new' : ''}"><span class="pts ${f.d > 0 ? 'up' : 'down'}">${f.d > 0 ? '+' : '−'}${Math.abs(f.d * 100).toFixed(1)}</span>
-      <div class="tt"><a href="${kalshiUrl(f.series)}" target="_blank" rel="noopener">${esc(label(f))}</a></div>
-      <div class="mt">${prob0(f.from)} → <b>${prob0(f.to)}</b> · ${esc((f.assets || []).join(', '))} · ${ago(f.t)}</div></li>`;
-  }).join('') || '<li class="empty">Watching for big moves…</li>';
-  const first = seenWire.size === 0;
-  for (const f of items) seenWire.add(f.ticker + f.t);
-  if (first && !items.length) seenWire.add('_');
-}
-
-function renderHands() {
-  const m = new Map();
-  for (const a of state.book) for (const r of a.movers || []) {
-    const cur = m.get(r.ticker);
-    if (!cur || r.score > cur.score) m.set(r.ticker, { ...r, syms: new Set([...(cur ? cur.syms : []), a.sym]) });
-    else cur.syms.add(a.sym);
-  }
-  const rows = [...m.values()].filter(r => r.score > 0).sort((x, y) => y.score - x.score).slice(0, 8);
-  const max = rows.length ? rows[0].score : 1;
-  const pts = d => d == null ? '–' : `<span class="${d > 0 ? 'up' : d < 0 ? 'down' : 'muted'}">${d > 0 ? '+' : ''}${(d * 100).toFixed(1)}</span>`;
-  $('#hands').innerHTML = rows.map(r => `<li>
-    <div class="tt"><a href="${kalshiUrl(r.series)}" target="_blank" rel="noopener">${esc(label(r))}</a></div>
-    <div class="pv">${prob0(r.p)}</div>
-    <div class="mt"><span>5m ${pts(r.d5)} · 1h ${pts(r.d60)} · ${esc([...r.syms].join(', '))}</span><span class="bar"><i style="width:${(r.score / max * 100).toFixed(0)}%"></i></span></div></li>`).join('')
-    || '<li class="empty">Collecting price history…</li>';
-}
-
-function renderTape() {
-  const all = [...state.book, ...(state.others || [])].filter(a => a.spot);
-  const key = all.map(a => a.sym).join(',');
-  const track = $('#tape');
-  if (track._key !== key) {
-    track.innerHTML = all.map(a => `<span class="t" data-s="${a.sym}"><span class="s">${a.sym}</span><span class="v"></span><span class="c"></span></span>`).join('');
-    track.style.animationDuration = `${Math.max(40, all.length * 1.6)}s`;
-    track._key = key;
-  }
-  for (const a of all) {
-    const el = track.querySelector(`[data-s="${a.sym}"]`); if (!el) continue;
-    const v = price(lastPx(a)); let h1 = a.chg && a.chg.h1; if (h1 != null && Math.abs(h1) < 5e-5) h1 = 0;
-    const ve = el.querySelector('.v');
-    if (ve.textContent !== v) { if (ve.textContent) flash(ve, parseFloat(v.replace(/,/g, '')) - parseFloat(ve.textContent.replace(/,/g, ''))); ve.textContent = v; }
-    el.querySelector('.c').innerHTML = h1 == null ? '' : `<span class="${h1 > 0 ? 'up' : h1 < 0 ? 'down' : 'muted'}">${h1 > 0 ? '▲' : h1 < 0 ? '▼' : '■'}${Math.abs(h1 * 100).toFixed(2)}%</span>`;
-  }
+  renderStatus();
 }
 
 function renderStatus() {
@@ -312,10 +246,6 @@ function renderStatus() {
   const tier = state.auth ? state.auth[0].toUpperCase() + state.auth.slice(1) : '';
   $('#mode').textContent = state.auth ? `High roller · ${tier}` : 'Public table';
   $('#mode').classList.toggle('pro', !!state.auth);
-  // heartbeat bar fills until the next refresh
-  const b = $('#beat');
-  b.style.transition = 'none'; b.style.width = '0'; void b.offsetWidth;
-  b.style.transition = `width ${state.pollMs}ms linear`; b.style.width = '100%';
 }
 
 // ─── stream ───────────────────────────────────────────────────

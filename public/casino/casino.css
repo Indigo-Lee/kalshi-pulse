@@ -281,3 +281,17 @@ body.booting .floor-wrap .eyebrow.dim, body.booting #floorCount { display: none;
 .card .oc svg line.ax { stroke: rgba(233,230,220,.15); }
 .hot { gap: 28px; }
 .cards { gap: 22px 28px; }
+
+/* v5: one "Recent news" grid. Serif only on "Pulse" in the wordmark. */
+.eyebrow { font: 600 13px/1 var(--sans); letter-spacing: .14em; color: #e9e6dc; margin: 8px 0 18px; }
+.eyebrow small { display: none; }
+dialog h3 { font-family: var(--sans); font-weight: 600; letter-spacing: 0; }
+.news { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 26px 32px; }
+.news .loading { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px; padding: 40px 0; font-size: 15px; }
+.card, .card .sym, .card .tgt, .card .head .tm, .card .sw, .card .oc svg text.v, .card .oc svg text.tx { font-family: var(--sans) !important; }
+.card .sw, .cards .card .sw { font-size: 52px; }
+.card .head .bar::before { color: rgba(255,255,255,.35); }
+.card .tgt, .card .tgt b { color: #fff; font-weight: 500; font-size: 13px; }
+.card .tgt b { font-variant-numeric: tabular-nums; }
+.card.new { animation: cardIn .5s ease-out; }
+@keyframes cardIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
