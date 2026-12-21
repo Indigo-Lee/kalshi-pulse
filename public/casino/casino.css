@@ -225,3 +225,21 @@ dialog button:disabled { opacity: .5; cursor: default; }
 .spin { width: 26px; height: 26px; border-radius: 50%; border: 2px solid rgba(212,175,55,.2); border-top-color: var(--gold); animation: turn .9s linear infinite; flex: none; }
 @keyframes turn { to { transform: rotate(360deg); } }
 body.booting .floor-wrap .eyebrow.dim, body.booting #floorCount { display: none; }
+
+/* card v2 (swing monitor): SYM | Target: $px, big swing, chart */
+.card .head { gap: 10px; }
+.card .head .bar { width: 1px; height: 18px; background: var(--line); }
+.card .tgt { color: var(--muted); font: 500 13px/1 var(--sans); white-space: nowrap; }
+.card .tgt b { color: var(--ivory); font-weight: 700; font-variant-numeric: tabular-nums; padding: 2px 3px; }
+.card .big { display: flex; align-items: center; gap: 14px; margin: 12px 0 6px; }
+.card .sw { font: 700 50px/1 var(--sans); letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+.card .sw small { font-size: .34em; letter-spacing: 0; margin-left: 4px; font-weight: 600; opacity: .8; }
+.card .sw.up { color: var(--up); text-shadow: 0 0 26px rgba(0,221,148,.4); }
+.card .sw.down { color: var(--down); text-shadow: 0 0 26px rgba(255,77,94,.35); }
+.card .sw.flat { color: var(--muted); }
+.card .ft { font: 500 13px/1.35 var(--sans); color: var(--muted); font-variant-numeric: tabular-nums; }
+.card .ft b { color: var(--ivory); font-size: 15px; }
+.hot .card .sw { font-size: 78px; }
+.cards .card .sw { font-size: 40px; }
+.card[data-dir="up"] { border-color: rgba(0,221,148,.28); }
+.card[data-dir="down"] { border-color: rgba(255,77,94,.28); }

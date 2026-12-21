@@ -78,13 +78,14 @@ function spark(vals, id) {
 }
 
 // ─── motion helpers ───────────────────────────────────────────
-function tween(el, from, to, fmt, ms = 650) {
+function tween(el, from, to, fmt, ms = 650, html = false) {
+  const put = v => html ? el.innerHTML = fmt(v) : el.textContent = fmt(v);
   cancelAnimationFrame(el._raf);
-  if (from == null || from === to || matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = fmt(to); return; }
+  if (from == null || from === to || matchMedia('(prefers-reduced-motion: reduce)').matches) { put(to); return; }
   const t0 = performance.now();
   const step = now => {
     const k = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - k, 3);
-    el.textContent = fmt(from + (to - from) * e);
+    put(from + (to - from) * e);
     if (k < 1) el._raf = requestAnimationFrame(step);
   };
   el._raf = requestAnimationFrame(step);
@@ -96,24 +97,36 @@ function flash(el, dir) {
 function bump(el) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
 
 // ─── data shaping ─────────────────────────────────────────────
-const pickOf = a => a.lite ? null : ['1h', 'day', 'week', 'month'].map(h => (a.horizons || []).find(x => x.h === h)).find(x => x && x.pUp != null);
-const lastPx = a => a.ladderSpot && a.ladderRef ? a.ladderSpot : a.spot;
-// How much action an asset has right now (0..1): recent price moves, recent odds moves, conviction.
-function heat(a, pk) {
-  const m15 = Math.abs((a.chg && a.chg.m15) || 0), h1 = Math.abs((a.chg && a.chg.h1) || 0);
-  const ps = a.pulseSpark || [];
-  const dp = ps.length > 5 ? Math.abs(ps[ps.length - 1] - ps[Math.max(0, ps.length - 30)]) / 100 : 0;
-  return Math.min(1, m15 * 120 + h1 * 35 + dp * 5 + Math.abs(pk.pUp - .5) * .5);
+// Swing = how far the odds moved in the last hour (or since tracking began, if less than an hour of history).
+function swingOf(pk) {
+  if (pk.d60 != null) return { d: pk.d60, span: '1h' };
+  if (pk.first != null) return { d: pk.pUp - pk.first, span: spanLabel((Date.now() - pk.since) / 1000) };
+  return { d: 0, span: '' };
 }
+// Pick the horizon with the biggest swing; stick with the current one unless another beats it by 2+ pts.
+const pickedH = new Map();
+const pickOf = a => {
+  if (a.lite) return null;
+  const c = ['15m', '1h', 'day', 'week', 'month'].map(h => (a.horizons || []).find(x => x.h === h)).filter(x => x && x.pUp != null);
+  if (!c.length) return null;
+  const sz = x => Math.abs(swingOf(x).d);
+  let best = c.reduce((m, x) => sz(x) > sz(m) ? x : m);
+  const cur = c.find(x => x.h === pickedH.get(a.sym));
+  if (cur && sz(best) - sz(cur) < .02) best = cur;
+  pickedH.set(a.sym, best.h);
+  return best;
+};
+const lastPx = a => a.ladderSpot && a.ladderRef ? a.ladderSpot : a.spot;
+// Ranking: biggest odds swing first, either direction.
+const heat = (a, pk) => Math.abs(swingOf(pk).d);
 const heatBars = h => `<span class="heat" title="Action level">${[0, 1, 2, 3, 4].map(i => `<i class="${h > i / 5 + .02 ? 'on' : ''}"></i>`).join('')}</span>`;
 
 // ─── cards ────────────────────────────────────────────────────
 function makeCard(sym) {
   const el = document.createElement('div');
   el.className = 'card';
-  el.innerHTML = `<div class="head"><span class="sym"></span><span class="sp"></span><span class="pill cd"></span></div>
-    <p class="q"></p>
-    <div class="big"><span class="p"></span><span class="yes">yes</span><span class="sp"></span><span class="dp"></span></div>
+  el.innerHTML = `<div class="head"><span class="sym"></span><span class="bar"></span><span class="tgt">Target: <b class="pxv"></b></span></div>
+    <div class="big"><span class="sw"></span><span class="ft"></span></div>
     <div class="oc"></div>`;
   el.dataset.sym = sym;
   el.title = 'Get $50 free on Kalshi';
@@ -156,23 +169,20 @@ function updateCard(el, a, pk) {
   const q = s => el.querySelector(s);
   const prev = last.get(a.sym) || {};
   const px = lastPx(a), p = pk.pUp;
+  const { d, span } = swingOf(pk), n = Math.round(d * 100);
+  const dir = n > 0 ? 'up' : n < 0 ? 'down' : 'flat';
+  el.dataset.dir = dir;
   q('.sym').textContent = a.sym;
-  const cd = q('.cd'); cd.dataset.close = pk.close; cd.textContent = countdown(pk.close);
-  const name = a.name.replace(/\s*\(.*\)$/, '');
-  q('.q').innerHTML = `${esc(name)} above <b class="pxv">$${price(px)}</b> @ <b class="nw">${settleET(pk.close)}</b>`;
+  q('.pxv').textContent = `$${price(px)}`;
   if (prev.px != null && px !== prev.px) flash(q('.pxv'), px - prev.px);
-  const pe = q('.p');
-  tween(pe, prev.p, p, v => `${Math.round(v * 100)}%`);
-  pe.className = `p ${p >= .5 ? 'bull' : 'bear'}`;
-  // move in the odds: vs 15 min ago, or since tracking began
-  let d = pk.d15, span = '15m';
-  if (d == null && pk.first != null) { d = p - pk.first; span = spanLabel((Date.now() - pk.since) / 1000); }
-  q('.dp').innerHTML = d == null || Math.abs(d) < .005 ? `<span class="muted">steady · ${span}</span>`
-    : `<span class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${Math.round(Math.abs(d) * 100)} pt${Math.round(Math.abs(d) * 100) === 1 ? '' : 's'}</span> <span class="muted">in ${span}</span>`;
-  const sig = `${(pk.hist || []).length}:${p}:${!!el.closest('.hot')}`;
-  if (el._sig !== sig) { q('.oc').innerHTML = oddsChart(pk.hist, p >= .5, el.closest('.hot') ? 320 : 250); el._sig = sig; }
+  const sw = q('.sw');
+  tween(sw, prev.n, n, v => { const r = Math.round(v); return `${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r)}<small>pts</small>`; }, 650, true);
+  sw.className = `sw ${dir}`;
+  q('.ft').innerHTML = `${Math.round((p - d) * 100)}% → <b>${Math.round(p * 100)}%</b>${span ? `<br><span class="muted">${span}</span>` : ''}`;
+  const sig = `${(pk.hist || []).length}:${p}:${dir}:${!!el.closest('.hot')}`;
+  if (el._sig !== sig) { q('.oc').innerHTML = oddsChart(pk.hist, dir !== 'down', el.closest('.hot') ? 320 : 250); el._sig = sig; }
   if (prev.p != null && Math.abs(p - prev.p) >= .001) bump(el);
-  last.set(a.sym, { px, p });
+  last.set(a.sym, { px, p, n });
 }
 
 // ─── render ───────────────────────────────────────────────────
