@@ -177,6 +177,17 @@ function updateCard(el, a, pk) {
 
 // ─── render ───────────────────────────────────────────────────
 function render() {
+  // Still starting up: say so instead of showing every table as "no odds".
+  const booting = !state.booted;
+  document.body.classList.toggle('booting', booting);
+  if (booting) {
+    const left = state.book.reduce((n, a) => n + (a.pending || 0), 0);
+    $('#hot').innerHTML = `<div class="loading"><span class="spin"></span><div><b>Opening the tables…</b><br><span class="muted">Scanning Kalshi's markets${left ? ` · ${left.toLocaleString()} series left` : ''}. This takes about a minute after a restart.</span></div></div>`;
+    cards.clear(); $('#floor').innerHTML = ''; $('#closed').innerHTML = ''; $('#private').innerHTML = '';
+    renderTape(); renderStatus();
+    return;
+  }
+  if ($('#hot .loading')) $('#hot').innerHTML = '';
   const live = [], closed = [];
   for (const a of state.book) {
     const pk = pickOf(a);

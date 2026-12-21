@@ -219,3 +219,9 @@ dialog button:disabled { opacity: .5; cursor: default; }
 .hot .card .q { font-size: 16px; }
 .hot .card .dp { font-size: 15px; }
 .card .q b.nw { white-space: nowrap; }
+
+/* startup */
+.hot .loading { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px; padding: 40px 28px; border: 1px solid var(--line); background: var(--panel); font-size: 15px; }
+.spin { width: 26px; height: 26px; border-radius: 50%; border: 2px solid rgba(212,175,55,.2); border-top-color: var(--gold); animation: turn .9s linear infinite; flex: none; }
+@keyframes turn { to { transform: rotate(360deg); } }
+body.booting .floor-wrap .eyebrow.dim, body.booting #floorCount { display: none; }
