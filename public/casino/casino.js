@@ -173,7 +173,7 @@ function oddsChart(hist, up, w = 320) {
     <text x="${s0[0] - 7}" y="${s0[1] + 4}" text-anchor="end" class="v" style="fill:${col}">${Math.round(vals[0] * 100)}%</text>
     <text x="${e[0] + 7}" y="${e[1] + 4}" class="v" style="fill:${col}">${Math.round(vals[vals.length - 1] * 100)}%</text>
     <line x1="${L}" x2="${w - R}" y1="${h - B + 6}" y2="${h - B + 6}" class="ax"/>
-    <text x="${L}" y="${h - 2}" class="tx">${clock(now + t0 * 1000)}</text>
+    <text x="${L}" y="${h - 2}" class="tx">${t1 - t0 > 12 * 3600 ? new Date(now + t0 * 1000).toLocaleDateString('en-US', { weekday: 'short' }) + ' ' : ''}${clock(now + t0 * 1000)}</text>
     <text x="${w - R}" y="${h - 2}" text-anchor="end" class="tx">${clock(now + t1 * 1000)}</text></svg>`;
 }
 // When the odds last ticked: from the server history, refreshed by any change we see live.
@@ -315,10 +315,73 @@ function renderStatus() {
   $('#mode').classList.toggle('pro', !!state.auth);
 }
 
+// ─── film mode ────────────────────────────────────────────────
+// Visit /casino/?d=1 once to turn on (?d=0 turns it off). The flag is stored locally and the
+// query string is removed, so nothing shows in the address bar. Fills any table that has no
+// live odds (e.g. stocks while the market is closed) with a day of moving data.
+const FILM = (() => {
+  const q = new URLSearchParams(location.search).get('d');
+  if (q != null) { localStorage.setItem('pulse.d', q === '1' ? '1' : ''); history.replaceState(null, '', location.pathname); }
+  return !!localStorage.getItem('pulse.d');
+})();
+const FILM_ASSETS = [
+  ['US500', 'S&P 500', 'Indices', 7342.7], ['USTECH100', 'Nasdaq-100', 'Indices', 27825.5], ['US2000', 'Russell 2000', 'Indices', 2481.3],
+  ['NVDA', 'Nvidia', 'Equities', 140.89], ['AAPL', 'Apple', 'Equities', 268.42], ['TSLA', 'Tesla', 'Equities', 418.6],
+  ['MSFT', 'Microsoft', 'Equities', 512.3], ['META', 'Meta', 'Equities', 712.15], ['AMZN', 'Amazon', 'Equities', 238.07], ['GOOGL', 'Alphabet', 'Equities', 214.55],
+];
+const filmData = new Map();
+const rnd = (a, b) => a + Math.random() * (b - a);
+const clampP = p => Math.min(.97, Math.max(.03, p));
+function filmSeries(px) {
+  const now = Date.now(), pts = [];
+  let p = rnd(.35, .65);
+  const swing = (Math.random() < .5 ? -1 : 1) * rnd(.03, .3), jumpAt = rnd(5, 50) * 60e3;
+  for (let t = now - 24 * 3600e3; t <= now; t += 15 * 60e3) {
+    if (now - t <= 3600e3) break;
+    p = clampP(p + rnd(-.025, .025)); pts.push([t, p]);
+  }
+  // last hour: minute-level, with a news-style jump somewhere in it
+  for (let t = now - 3600e3; t <= now; t += 60e3) {
+    p = clampP(p + rnd(-.012, .012) + (Math.abs(now - jumpAt - t) < 30e3 ? swing * .7 : 0) + swing * .3 / 60);
+    pts.push([t, p]);
+  }
+  return { pts, px, base: px, moved: now - rnd(1, 40) * 1e3 };
+}
+function film(st) {
+  const now = Date.now();
+  const liveSyms = new Set(st.book.filter(a => pickOf(a)).map(a => a.sym));
+  // fill stock rows, plus anything else in the book that has no live odds
+  const want = FILM_ASSETS.filter(x => !liveSyms.has(x[0]));
+  for (const a of st.book) if (!liveSyms.has(a.sym) && !want.some(x => x[0] === a.sym) && a.spot > 0)
+    want.push([a.sym, a.name, a.cls, lastPx(a)]);
+  st.book = st.book.filter(a => !want.some(x => x[0] === a.sym));
+  for (const [sym, name, cls, px0] of want) {
+    let d = filmData.get(sym);
+    if (!d) { d = filmSeries(px0); filmData.set(sym, d); }
+    // keep it moving: small drift each tick, the odds nudge most ticks, the odd bigger jolt
+    const last = d.pts[d.pts.length - 1];
+    if (Math.random() < .55) {
+      const p = clampP(last[1] + rnd(-.008, .008) + (Math.random() < .04 ? rnd(-.05, .05) : 0));
+      if (now - last[0] > 60e3) d.pts.push([now, p]); else last[1] = p;
+      d.moved = now;
+      d.px = +(d.px * (1 + rnd(-.0006, .0006))).toFixed(d.px < 10 ? 4 : 2);
+    }
+    while (d.pts.length && now - d.pts[0][0] > 24 * 3600e3) d.pts.shift();
+    const pts = d.pts, pNow = pts[pts.length - 1][1];
+    const at = ms => { for (let i = pts.length - 1; i >= 0; i--) if (pts[i][0] <= now - ms) return pts[i][1]; return pts[0][1]; };
+    const step = Math.max(1, Math.floor(pts.length / 90));
+    const hist = pts.filter((_, i) => i % step === 0 || i === pts.length - 1).map(([t, p]) => [(t - now) / 1000, p]);
+    st.book.push({
+      sym, name, cls, spot: d.px, open: true, closed: false, chg: { m15: (d.px - d.base) / d.base, h1: (d.px - d.base) / d.base },
+      horizons: [{ h: '1h', pUp: pNow, d15: pNow - at(15 * 60e3), d60: pNow - at(3600e3), first: pts[0][1], since: pts[0][0], hist, close: now + 3600e3 }],
+    });
+  }
+}
+
 // ─── stream ───────────────────────────────────────────────────
 function connect() {
   const es = new EventSource('/api/stream');
-  es.onmessage = e => { state = JSON.parse(e.data); render(); };
+  es.onmessage = e => { state = JSON.parse(e.data); if (FILM) film(state); render(); };
 }
 connect();
 
