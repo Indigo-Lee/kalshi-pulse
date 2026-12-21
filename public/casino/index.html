@@ -20,8 +20,8 @@
 </header>
 
 <main>
-  <h2 class="eyebrow">Recent news</h2>
-  <div id="news" class="news"></div>
+  <div class="title"><h2 class="eyebrow">Data stream</h2><button type="button" id="customize" class="cust">Customize</button></div>
+  <div id="stream"></div>
 </main>
 
 <footer class="foot">
@@ -49,6 +49,13 @@
       <button type="button" class="ghost" id="keyCancel">Close</button>
       <button type="submit" class="gold" id="keySave">Save and test</button>
     </div>
+  </form>
+</dialog>
+<dialog id="custDlg" class="cust-dlg">
+  <form method="dialog">
+    <h3>Customize</h3>
+    <div id="custBody"></div>
+    <div class="actions"><button type="button" class="link" id="custReset">Reset</button><span style="flex:1"></span><button type="button" class="gold" id="custDone">Done</button></div>
   </form>
 </dialog>
 <div id="toast" class="toast" hidden></div>

@@ -15,7 +15,19 @@ const CLS = { Metals: 'Metal', Energy: 'Energy', Crypto: 'Crypto', Indices: 'Ind
 let state = null;
 const cards = new Map();          // sym -> card element (kept, so numbers can animate)
 const last = new Map();           // sym -> { px, p }
-let order = [], sortedAt = 0;
+// Rows by sector. Each row re-sorts on its own, so cards only shuffle sideways within their row.
+const SECTORS = [
+  { id: 'stocks', name: 'Stocks & indices', cls: ['Indices', 'Equities'] },
+  { id: 'metals', name: 'Metals', cls: ['Metals'] },
+  { id: 'crypto', name: 'Crypto', cls: ['Crypto'] },
+  { id: 'energy', name: 'Energy', cls: ['Energy'] },
+  { id: 'fx', name: 'Currencies', cls: ['FX'] },
+];
+const DEFAULT_LAYOUT = { rows: SECTORS.map(x => x.id), off: [], hidden: [] };
+let layout = (() => { try { return { ...DEFAULT_LAYOUT, ...JSON.parse(localStorage.getItem('pulse.layout')) }; } catch { return { ...DEFAULT_LAYOUT }; } })();
+for (const x of SECTORS) if (!layout.rows.includes(x.id)) layout.rows.push(x.id);
+const saveLayout = () => localStorage.setItem('pulse.layout', JSON.stringify(layout));
+const rowOrder = new Map(), rowSortedAt = new Map();
 
 // ─── formatting ───────────────────────────────────────────────
 function price(v) {
@@ -204,31 +216,51 @@ function render() {
   // Still starting up: say so instead of showing an empty page.
   const booting = !state.booted;
   document.body.classList.toggle('booting', booting);
-  const box = $('#news');
+  const box = $('#stream');
   if (booting) {
     const left = state.book.reduce((n, a) => n + (a.pending || 0), 0);
     box.innerHTML = `<div class="loading"><span class="spin"></span><div><b>Loading markets…</b><br><span class="muted">Scanning Kalshi${left ? ` · ${left.toLocaleString()} series left` : ''}. This takes about a minute after a restart.</span></div></div>`;
     cards.clear(); renderStatus();
     return;
   }
-  if ($('#news .loading')) box.innerHTML = '';
-  const live = [];
-  for (const a of state.book) { const pk = pickOf(a); if (pk) live.push({ a, pk, h: heat(a, pk) }); }
-  // One list, biggest move first. Re-sorts every 4s (or when a market appears) so cards are readable between shuffles.
-  if (Date.now() - sortedAt > 4000 || live.some(x => !order.includes(x.a.sym))) {
-    order = live.slice().sort((x, y) => y.h - x.h).map(x => x.a.sym); sortedAt = Date.now();
-  }
-  const bySym = new Map(live.map(x => [x.a.sym, x]));
-  const list = order.map(s => bySym.get(s)).filter(Boolean);
-  // FLIP: remember where each card was, reorder, then slide it from there.
+  if ($('#stream .loading')) box.innerHTML = '';
   const before = new Map([...cards].map(([s, el]) => [s, el.getBoundingClientRect()]));
-  list.forEach((x, i) => {
-    let el = cards.get(x.a.sym);
-    if (!el) { el = makeCard(x.a.sym); cards.set(x.a.sym, el); el.classList.add('new'); }
-    if (box.children[i] !== el) box.insertBefore(el, box.children[i] || null);
-    updateCard(el, x.a, x.pk);
+  const seen = new Set();
+  const rows = layout.rows.map(id => SECTORS.find(x => x.id === id)).filter(x => x && !layout.off.includes(x.id));
+  rows.forEach((sec, ri) => {
+    let row = box.querySelector(`.srow[data-id="${sec.id}"]`);
+    if (!row) {
+      row = document.createElement('section'); row.className = 'srow'; row.dataset.id = sec.id;
+      row.innerHTML = `<div class="rh"><h3>${sec.name}</h3><span class="sp"></span><button class="arr" data-dir="-1" aria-label="Scroll left">‹</button><button class="arr" data-dir="1" aria-label="Scroll right">›</button></div><div class="track"></div><p class="none" hidden></p>`;
+      row.querySelector('.track').addEventListener('scroll', () => arrows(row), { passive: true });
+    }
+    if (box.children[ri] !== row) box.insertBefore(row, box.children[ri] || null);
+    const assets = state.book.filter(a => sec.cls.includes(a.cls) && !layout.hidden.includes(a.sym));
+    const live = [];
+    for (const a of assets) { const pk = pickOf(a); if (pk) live.push({ a, pk, h: heat(a, pk) }); }
+    // Biggest move first, re-sorted every 4s (or when a market appears) so cards stay readable between shuffles.
+    let ord = rowOrder.get(sec.id) || [];
+    if (Date.now() - (rowSortedAt.get(sec.id) || 0) > 4000 || live.some(x => !ord.includes(x.a.sym))) {
+      ord = live.slice().sort((x, y) => y.h - x.h).map(x => x.a.sym); rowOrder.set(sec.id, ord); rowSortedAt.set(sec.id, Date.now());
+    }
+    const by = new Map(live.map(x => [x.a.sym, x]));
+    const list = ord.map(s => by.get(s)).filter(Boolean);
+    const track = row.querySelector('.track');
+    list.forEach((x, i) => {
+      let el = cards.get(x.a.sym);
+      if (!el) { el = makeCard(x.a.sym); cards.set(x.a.sym, el); el.classList.add('new'); }
+      if (track.children[i] !== el) track.insertBefore(el, track.children[i] || null);
+      updateCard(el, x.a, x.pk); seen.add(x.a.sym);
+    });
+    while (track.children.length > list.length) track.lastChild.remove();
+    const none = row.querySelector('.none');
+    none.hidden = list.length > 0;
+    if (!list.length) none.textContent = assets.some(a => a.closed) ? 'Markets closed. Back when trading reopens.' : 'No live odds right now.';
+    arrows(row);
   });
-  for (const [sym, el] of cards) if (!bySym.has(sym)) { el.remove(); cards.delete(sym); }
+  [...box.querySelectorAll('.srow')].forEach(r => { if (!rows.some(x => x.id === r.dataset.id)) r.remove(); });
+  for (const [sym, el] of cards) if (!seen.has(sym)) { el.remove(); cards.delete(sym); }
+  // FLIP: slide each card from where it was (only ever sideways, within its row).
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) for (const [sym, el] of cards) {
     const r0 = before.get(sym); if (!r0) continue;
     const r1 = el.getBoundingClientRect(), dx = r0.left - r1.left, dy = r0.top - r1.top;
@@ -237,6 +269,41 @@ function render() {
   }
   renderStatus();
 }
+function arrows(row) {
+  const t = row.querySelector('.track'), [l, r] = row.querySelectorAll('.arr');
+  const more = t.scrollWidth - t.clientWidth > 2;
+  l.hidden = r.hidden = !more;
+  l.disabled = t.scrollLeft < 4; r.disabled = t.scrollLeft > t.scrollWidth - t.clientWidth - 4;
+}
+
+// ─── customize ────────────────────────────────────────────────
+function openCustomize() {
+  const list = layout.rows.map(id => SECTORS.find(x => x.id === id)).filter(Boolean);
+  $('#custBody').innerHTML = list.map((sec, i) => {
+    const assets = state ? state.book.filter(a => sec.cls.includes(a.cls)) : [];
+    const on = !layout.off.includes(sec.id);
+    return `<div class="crow ${on ? '' : 'off'}" data-id="${sec.id}">
+      <div class="ch"><label><input type="checkbox" data-row ${on ? 'checked' : ''}> ${sec.name}</label><span class="sp"></span>
+        <button type="button" data-move="-1" ${i ? '' : 'disabled'} aria-label="Move up">↑</button><button type="button" data-move="1" ${i < list.length - 1 ? '' : 'disabled'} aria-label="Move down">↓</button></div>
+      <div class="ca">${assets.map(a => `<label class="tog"><input type="checkbox" data-sym="${a.sym}" ${layout.hidden.includes(a.sym) ? '' : 'checked'}><span>${a.sym}</span></label>`).join('')}</div></div>`;
+  }).join('');
+  $('#custDlg').showModal();
+}
+$('#customize').onclick = openCustomize;
+$('#custBody').addEventListener('change', e => {
+  const t = e.target, id = t.closest('.crow').dataset.id;
+  if (t.matches('[data-row]')) layout.off = t.checked ? layout.off.filter(x => x !== id) : [...layout.off, id];
+  if (t.dataset.sym) layout.hidden = t.checked ? layout.hidden.filter(x => x !== t.dataset.sym) : [...layout.hidden, t.dataset.sym];
+  saveLayout(); if (state) render(); openCustomize();
+});
+$('#custBody').addEventListener('click', e => {
+  const b = e.target.closest('[data-move]'); if (!b) return;
+  const id = b.closest('.crow').dataset.id, i = layout.rows.indexOf(id), j = i + +b.dataset.move;
+  [layout.rows[i], layout.rows[j]] = [layout.rows[j], layout.rows[i]];
+  saveLayout(); if (state) render(); openCustomize();
+});
+$('#custReset').onclick = () => { layout = JSON.parse(JSON.stringify(DEFAULT_LAYOUT)); saveLayout(); if (state) render(); openCustomize(); };
+$('#custDone').onclick = () => $('#custDlg').close();
 
 function renderStatus() {
   const m = $('#mkts'), n = state.markets;
@@ -272,6 +339,8 @@ async function openKey() {
 $('#mode').onclick = openKey;
 document.addEventListener('click', e => {
   if (e.target.closest('[data-key]')) return openKey();
+  const arr = e.target.closest('.arr');
+  if (arr) { const t = arr.closest('.srow').querySelector('.track'); t.scrollBy({ left: +arr.dataset.dir * t.clientWidth, behavior: 'smooth' }); return; }
   if (e.target.closest('.card')) window.open(GIFT, '_blank', 'noopener');
 });
 setInterval(() => { document.querySelectorAll('[data-close]').forEach(el => { el.textContent = countdown(+el.dataset.close); }); document.querySelectorAll('.card .tm').forEach(paintTimer); }, 1000);
