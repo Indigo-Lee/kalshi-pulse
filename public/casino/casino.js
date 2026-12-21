@@ -244,7 +244,7 @@ function renderStatus() {
   $('#series').textContent = (state.seriesCount || 0).toLocaleString();
   $('#every').textContent = `${(state.pollMs / 1000).toFixed(1)}s`;
   const tier = state.auth ? state.auth[0].toUpperCase() + state.auth.slice(1) : '';
-  $('#mode').textContent = state.auth ? `High roller · ${tier}` : 'Public table';
+  $('#mode').textContent = state.auth ? `Faster data · ${tier}` : 'Get faster data';
   $('#mode').classList.toggle('pro', !!state.auth);
 }
 
