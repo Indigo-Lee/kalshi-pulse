@@ -126,7 +126,7 @@ function makeCard(sym) {
   const el = document.createElement('div');
   el.className = 'card';
   el.innerHTML = `<div class="head"><span class="sym"></span><span class="bar"></span><span class="tgt">Target: <b class="pxv"></b></span></div>
-    <div class="big"><span class="sw"></span><span class="ft"></span></div>
+    <div class="big"><span class="sw"></span><span class="tm"></span></div>
     <div class="oc"></div>`;
   el.dataset.sym = sym;
   el.title = 'Get $50 free on Kalshi';
@@ -142,47 +142,60 @@ function settleET(t) {
   return `${d.toLocaleDateString('en-US', { timeZone: tz, month: 'short', day: 'numeric' })} ${time} ET`;
 }
 function spanLabel(sec) { const m = Math.max(1, Math.round(sec / 60)); return m >= 90 ? `${Math.round(m / 60)}h` : `${m}m`; }
-// Odds chart with a labeled probability axis, a dashed 50% line and the live value at the end.
+// Clean odds chart: one line, soft fill, the starting and current odds only.
 function oddsChart(hist, up, w = 320) {
   const pts = (hist || []).filter(x => x[1] != null);
-  if (pts.length < 2) return '<div class="wait">Charting the odds… (needs a minute of history)</div>';
-  const h = w === 320 ? 112 : 104, L = 36, R = 36, T = 8, B = 16;
+  if (pts.length < 2) return '<div class="wait">Charting…</div>';
+  const h = w === 320 ? 96 : 84, L = 4, R = 40, T = 14, B = 6;
   const vals = pts.map(x => x[1]);
-  let lo = Math.floor((Math.min(...vals) - .03) * 10) / 10, hi = Math.ceil((Math.max(...vals) + .03) * 10) / 10;
-  lo = Math.max(0, lo); hi = Math.min(1, hi); if (hi - lo < .2) { if (hi + .1 <= 1) hi += .1; else lo -= .1; }
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  if (hi - lo < .04) { const m = (hi + lo) / 2; lo = m - .02; hi = m + .02; }
   const t0 = pts[0][0], t1 = pts[pts.length - 1][0], tspan = Math.max(1, t1 - t0);
   const x = t => L + (t - t0) / tspan * (w - L - R), y = v => T + (1 - (v - lo) / (hi - lo)) * (h - T - B);
   const col = up ? '#00dd94' : '#ff4d5e';
-  const P = pts.map(p => [x(p[0]), y(p[1])]);
-  const line = smooth(P);
-  const ticks = []; for (let v = lo; v <= hi + 1e-9; v += .1) ticks.push(Math.round(v * 10) / 10);
-  const grid = ticks.map(v => `<line x1="${L}" x2="${w - R}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(244,239,225,${v === .5 ? .3 : .08})" ${v === .5 ? 'stroke-dasharray="3 3"' : ''}/><text x="${L - 6}" y="${y(v) + 3}" text-anchor="end">${Math.round(v * 100)}%</text>`).join('');
-  const e = P[P.length - 1];
-  return `<svg viewBox="0 0 ${w} ${h}" width="100%">${grid}
-    <path d="${line} L${e[0]},${h - B} L${L},${h - B} Z" fill="${col}" opacity=".13"/>
-    <path d="${line}" fill="none" stroke="${col}" stroke-width="2" style="filter:drop-shadow(0 0 4px ${col})"/>
+  const P = pts.map(p => [x(p[0]), y(p[1])]), line = smooth(P);
+  const s0 = P[0], e = P[P.length - 1];
+  return `<svg viewBox="0 0 ${w} ${h}" width="100%">
+    <path d="${line} L${e[0]},${h} L${L},${h} Z" fill="${col}" opacity=".12"/>
+    <path d="${line}" fill="none" stroke="${col}" stroke-width="2.2" style="filter:drop-shadow(0 0 5px ${col})"/>
+    <circle cx="${s0[0]}" cy="${s0[1]}" r="2.5" fill="#8e9a90"/>
+    <text x="${s0[0] + 2}" y="${s0[1] + (s0[1] < T + 10 ? 14 : -6)}" class="s">${Math.round(vals[0] * 100)}%</text>
     <circle cx="${e[0]}" cy="${e[1]}" r="3.5" fill="${col}"><animate attributeName="r" values="3.5;6;3.5" dur="1.6s" repeatCount="indefinite"/></circle>
-    <text x="${e[0] + 7}" y="${e[1] + 4}" style="fill:${col};font-weight:700;font-size:11px">${Math.round(vals[vals.length - 1] * 100)}%</text>
-    <text x="${L}" y="${h - 3}">${spanLabel(-t0)} ago</text><text x="${w - R}" y="${h - 3}" text-anchor="end">now</text></svg>`;
+    <text x="${e[0] + 8}" y="${e[1] + 4}" style="fill:${col}" class="e">${Math.round(vals[vals.length - 1] * 100)}%</text></svg>`;
+}
+// When the odds last ticked: from the server history, refreshed by any change we see live.
+function lastMoveAt(pk) {
+  const h = (pk.hist || []).filter(x => x[1] != null);
+  for (let i = h.length - 1; i > 0; i--) if (Math.round(h[i][1] * 1000) !== Math.round(h[i - 1][1] * 1000)) return Date.now() + h[i][0] * 1000;
+  return null;
+}
+function sinceLabel(t) { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.floor(s / 60)}m ago` : `${Math.floor(s / 3600)}h ago`; }
+function paintTimer(el) {
+  const t = +el.dataset.moved; if (!t) { el.textContent = ''; return; }
+  el.textContent = sinceLabel(t);
+  el.classList.toggle('fresh', Date.now() - t < 30e3);
 }
 function updateCard(el, a, pk) {
   const q = s => el.querySelector(s);
   const prev = last.get(a.sym) || {};
   const px = lastPx(a), p = pk.pUp;
-  const { d, span } = swingOf(pk), n = Math.round(d * 100);
+  const { d } = swingOf(pk), n = Math.round(d * 100);
   const dir = n > 0 ? 'up' : n < 0 ? 'down' : 'flat';
   el.dataset.dir = dir;
   q('.sym').textContent = a.sym;
   q('.pxv').textContent = `$${price(px)}`;
   if (prev.px != null && px !== prev.px) flash(q('.pxv'), px - prev.px);
   const sw = q('.sw');
-  tween(sw, prev.n, n, v => { const r = Math.round(v); return `${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r)}<small>pts</small>`; }, 650, true);
+  tween(sw, prev.n, n, v => { const r = Math.round(v); return `<i>Δ</i>${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r)}%`; }, 650, true);
   sw.className = `sw ${dir}`;
-  q('.ft').innerHTML = `${Math.round((p - d) * 100)}% → <b>${Math.round(p * 100)}%</b>${span ? `<br><span class="muted">${span}</span>` : ''}`;
+  // urgency timer: how long since the odds last moved
+  let moved = Math.max(prev.moved || 0, lastMoveAt(pk) || 0);
+  if (prev.p != null && Math.abs(p - prev.p) >= .001) moved = Date.now();
+  const tm = q('.tm'); tm.dataset.moved = moved || ''; paintTimer(tm);
   const sig = `${(pk.hist || []).length}:${p}:${dir}:${!!el.closest('.hot')}`;
   if (el._sig !== sig) { q('.oc').innerHTML = oddsChart(pk.hist, dir !== 'down', el.closest('.hot') ? 320 : 250); el._sig = sig; }
   if (prev.p != null && Math.abs(p - prev.p) >= .001) bump(el);
-  last.set(a.sym, { px, p, n });
+  last.set(a.sym, { px, p, n, moved });
 }
 
 // ─── render ───────────────────────────────────────────────────
@@ -328,7 +341,7 @@ document.addEventListener('click', e => {
   if (e.target.closest('[data-key]')) return openKey();
   if (e.target.closest('.card')) window.open(GIFT, '_blank', 'noopener');
 });
-setInterval(() => document.querySelectorAll('[data-close]').forEach(el => { el.textContent = countdown(+el.dataset.close); }), 1000);
+setInterval(() => { document.querySelectorAll('[data-close]').forEach(el => { el.textContent = countdown(+el.dataset.close); }); document.querySelectorAll('.card .tm').forEach(paintTimer); }, 1000);
 $('#keyCancel').onclick = () => $('#keyDlg').close();
 $('#keyFile').onchange = async e => { const f = e.target.files[0]; if (f) $('#keyPem').value = (await f.text()).trim(); };
 $('#keyForm').onsubmit = async e => {

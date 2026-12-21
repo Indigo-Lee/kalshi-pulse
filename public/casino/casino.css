@@ -243,3 +243,14 @@ body.booting .floor-wrap .eyebrow.dim, body.booting #floorCount { display: none;
 .cards .card .sw { font-size: 40px; }
 .card[data-dir="up"] { border-color: rgba(0,221,148,.28); }
 .card[data-dir="down"] { border-color: rgba(255,77,94,.28); }
+
+/* card v3: Δ swing + urgency timer, clean chart */
+.card .sw i { font-style: normal; font-weight: 500; font-size: .62em; margin-right: 6px; opacity: .85; vertical-align: .12em; }
+.card .tm { margin-left: auto; align-self: center; font: 700 12px/1 var(--sans); letter-spacing: .04em; font-variant-numeric: tabular-nums; color: var(--muted); border: 1px solid var(--line); padding: 6px 9px; white-space: nowrap; }
+.card .tm:empty { display: none; }
+.card .tm::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; margin-right: 7px; vertical-align: 0; opacity: .7; }
+.card .tm.fresh { color: var(--gold-hi); border-color: rgba(212,175,55,.6); }
+.card .tm.fresh::before { opacity: 1; animation: ping 1.2s ease-out infinite; box-shadow: 0 0 0 0 var(--gold-hi); }
+.card .oc svg text.s { font: 600 10px var(--sans); fill: #8e9a90; }
+.card .oc svg text.e { font: 700 12px var(--sans); }
+.card .oc { margin-top: 4px; }
